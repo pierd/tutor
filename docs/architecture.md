@@ -20,7 +20,7 @@ separate progress.
 | `profiles` | Language pair + goal. `baseLang` is also the language AI explanations/feedback should use. |
 | `userSettings` | Per user: `activeProfileId`, `uiLocale`. |
 | `units` / `lessons` | Curriculum per profile: ordered units containing ordered lessons (see "Ordering" below). A unit has the learner's own `definitionOfDone` and is only closed by them. A lesson's `profileId` is always its unit owner's, also for lessons an editor added to a shared unit. |
-| `unitShares` | A unit shared by its owner with another user as `viewer` or `editor`; `profileId` = the recipient's profile it appears in (same language pair), absent while they have none or haven't picked one. `order` = where the member placed it among their profile's units. See "Sharing units" below. |
+| `unitShares` | A unit shared by its owner with another user as `viewer` or `editor`; `profileId` = the recipient's profile it appears in (same language pair), absent while they have none or haven't picked one. `order` = where the member placed it among their profile's units. `syncRequestedAt` = a sync of their copies is queued. See "Sharing units" below. |
 | `lessonItems` | Many-to-many lesson ↔ item, **per profile**: a shared lesson has the owner's links plus each member's links to their own copies (always read with `lessonItemIds(ctx, lessonId, profileId)`). Progress lives on items, so an item practised anywhere counts in every lesson containing it. Lesson progress = mean item strength + due count; unit = over the distinct items of its lessons (`units.tree`). The virtual **Everything** lesson covers all items; a **unit page** practises the distinct items of all its lessons. Practice functions take an optional `lessonId` or `unitId` (the "scope"; neither = Everything), resolved by `scopeItemIds` in `convex/lib/scope.ts`, which also checks the profile has access to the lesson/unit (owner or member). |
 | `cards` | Ready-made practice material for cheap modes: `meaning` (base-language gloss → target word) or `form` (prompt with `___` gap + `cue`, e.g. conjugation). Answering credits every item in `itemIds`. Created once (seed or AI lesson builder), then free to practise. `sourceCardId`: a member's synced copy of a shared unit's card. |
 | `readings` | Reading comprehension text per lesson or unit (`lessonId` / `unitId`; neither = Everything): title, text, `glossary` (every word form → gloss, optional `itemKey`), questions (true/false or choice, `itemKeys`), cached read-aloud audio, `lastScore` + `lastAnswers`, optional `illustrations` (scene prompt per paragraph + image). All texts are kept as history (`reading.history`, `reading.get`). In a shared lesson/unit every member sees every member's texts. |
@@ -235,12 +235,21 @@ placed, `noProfile` or `choosing`.
 
 - Units, lessons and study notes are single rows owned by the owner's
   profile. Items and cards hold progress, so each member has **copies in
-  their own profile**: `syncMember` / `syncProfile` maps each owner item to
-  the member's item with the same kind + key (an item they already had keeps
-  its progress; otherwise a copy with `sourceItemId`), keeps the member's
-  `lessonItems` rows equal to the owner's, and mirrors the owner's cards for
-  the unit's items (`sourceCardId`, updated in place; dropped when the source
-  is deleted; skipped if the member already had the same card).
+  their own profile**: `syncMember` maps each owner item to the member's
+  item with the same kind + key (an item they already had keeps its progress;
+  otherwise a copy with `sourceItemId`), keeps the member's `lessonItems` rows
+  equal to the owner's, and mirrors the owner's cards for the unit's items
+  (`sourceCardId`, updated in place; dropped when the source is deleted;
+  skipped if the member already had the same card).
+- **The sync runs in steps** that schedule each other (lesson links ~300
+  items at a time, then the owner's cards a page at a time, then a cleanup
+  page over the member's cards): a real unit (16 lessons, ~1900 cards) blew
+  Convex's 4096-reads-per-transaction limit as one mutation, and the member
+  got nothing. Keep each step bounded. `unitShares.syncRequestedAt` marks a
+  sync that is scheduled but not started, so a burst of changes (an MCP build
+  of many lessons) queues one sync, not one per change. An editor who needs
+  their copies at once (MCP `create_lesson` / `add_to_lesson`) gets
+  `syncLessonNow` for that lesson.
 - **Anything that changes a shared unit's content must trigger a sync**:
   `addLessonContent` does it for new content; otherwise call `scheduleSync(ctx,
   unitId)` or `scheduleSyncForItems(ctx, itemIds)` (study details, item and card

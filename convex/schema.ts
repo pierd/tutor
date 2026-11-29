@@ -115,6 +115,9 @@ const schema = defineSchema({
     // Where the member placed it among their profile's units (same number
     // space as their own `units.order`; convex/lib/order.ts). Absent = last.
     order: v.optional(v.number()),
+    // When a sync of the member's copies was scheduled and hasn't started
+    // yet (convex/sharing.ts), so more changes don't queue more syncs.
+    syncRequestedAt: v.optional(v.number()),
   })
     .index("by_unitId", ["unitId"])
     .index("by_userId", ["userId"])

@@ -25,7 +25,7 @@ import {
   scheduleSync,
   scheduleSyncForItems,
   sourceIfEditable,
-  syncProfile,
+  syncLessonNow,
   unlinkMembers,
 } from "./sharing";
 
@@ -446,7 +446,7 @@ export const createLesson = internalMutation({
     if (args.guide) await ctx.db.patch("lessons", created.lessonId, { guide: args.guide });
     if (args.fillStudyMaterial) await startLessonStudy(ctx, created.lessonId);
     // An editor sees their copies right away.
-    if (unit && unit.access.role !== "owner") await syncProfile(ctx, unit.unit._id, profileId);
+    if (unit && unit.access.role !== "owner") await syncLessonNow(ctx, created.lessonId, profileId);
     return created;
   },
 });
@@ -488,7 +488,7 @@ export const addToLesson = internalMutation({
       items: [...items, ...existing.map(({ kind, key, text }) => ({ kind, key, text }))],
       cards: checkedCards(cards, allKeys),
     });
-    if (access.role !== "owner") await syncProfile(ctx, lesson.unitId, access.profileId);
+    if (access.role !== "owner") await syncLessonNow(ctx, lesson._id, access.profileId);
     return { lessonId: lesson._id, items: (await lessonItems(ctx, lesson._id, access.profileId)).map(presentItem) };
   },
 });

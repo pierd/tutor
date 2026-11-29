@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import type { SyncStep } from "./sharing";
+import { addLessonContent } from "./units";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -14,7 +16,13 @@ afterEach(() => void vi.useRealTimers());
 
 const CHAT = { kind: "lemma", key: "chat", text: "le chat", gloss: "gato" };
 const CHIEN = { kind: "lemma", key: "chien", text: "le chien", gloss: "perro" };
-const card = (key: string, prompt: string, answer: string) => ({ itemKeys: [key], kind: "meaning", prompt, answer, accepted: [answer] });
+const card = (key: string, prompt: string, answer: string) => ({
+  itemKeys: [key],
+  kind: "meaning" as const,
+  prompt,
+  answer,
+  accepted: [answer],
+});
 
 function setup() {
   const t = convexTest(schema, modules);
@@ -40,8 +48,12 @@ function setup() {
     };
     return { as, userId, profileId, call };
   };
-  const sync = (unitId: Id<"units">, profileId: Id<"profiles">) =>
-    t.mutation(internal.sharing.syncMember, { unitId, profileId });
+  // Runs every step of a member's sync.
+  const sync = async (unitId: Id<"units">, profileId: Id<"profiles">) => {
+    let step: SyncStep | null | undefined;
+    do step = await t.mutation(internal.sharing.syncMember, { unitId, profileId, ...(step && { step }) });
+    while (step);
+  };
   // Owner A with a unit "Animales" (lesson "Mascotas": chat), shared with B.
   const shared = async (role: "viewer" | "editor") => {
     const a = await signUp("a@example.com", "Ana");
@@ -92,6 +104,37 @@ describe("sharing a unit", () => {
       shares: [{ name: "Bea", role: "viewer", pending: null }],
     });
     expect(await b.as.query(api.sharing.forUnit, { unitId })).toMatchObject({ role: "viewer", ownerName: "Ana" });
+  });
+
+  it("syncs a big unit in steps, and doesn't queue a sync per change", async () => {
+    const { t, shared } = setup();
+    const { a, b, unitId, lessonId } = await shared("viewer");
+    // Thousands of cards once broke the single-transaction sync (read limit).
+    const before = Date.now();
+    const keys = Array.from({ length: 400 }, (_, i) => `mot${i}`);
+    await t.run((ctx) =>
+      addLessonContent(ctx, a.profileId, lessonId, {
+        items: keys.map((key) => ({ kind: "lemma" as const, key, text: key })),
+        cards: keys.flatMap((key) => [card(key, `${key}?`, key), card(key, `¿${key}?`, key)]),
+      }),
+    );
+    await a.call("add_to_lesson", { lessonId, items: [CHIEN], cards: [] });
+    const syncs = await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.includes("syncMember") && job._creationTime >= before && !job.args[0].step,
+      ),
+    );
+    expect(syncs).toHaveLength(1);
+
+    let steps = 0;
+    let step: SyncStep | null | undefined;
+    do {
+      step = await t.mutation(internal.sharing.syncMember, { unitId, profileId: b.profileId, ...(step && { step }) });
+      steps++;
+    } while (step);
+    expect(steps).toBeGreaterThan(4);
+    expect(await b.as.query(api.items.list, { profileId: b.profileId, lessonId })).toHaveLength(402);
+    expect(await b.as.query(api.practice.allCards, { profileId: b.profileId, lessonId })).toHaveLength(801);
   });
 
   it("keeps copies in sync with the owner's edits", async () => {

@@ -2,7 +2,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { hasAccess, requireUserId } from "./lib/auth";
 import { normalizeEmail } from "./lib/accounts";
 import { initialState } from "./lib/srs";
@@ -21,23 +21,45 @@ import {
 // (items, and the cards that credit them) is per profile, so every member
 // gets copies in their own profile, linked to the shared lessons through
 // their own `lessonItems` rows. `syncMember` keeps those copies in line with
-// the owner's content; anything that changes a shared unit's content calls
-// `scheduleSync` / `scheduleSyncForItems`. Edits by editors are made on the
+// the owner's content, in steps (units can have thousands of cards); anything
+// that changes a shared unit's content calls `scheduleSync` /
+// `scheduleSyncForItems`. Edits by editors are made on the
 // owner's content, never on their copies.
 
 const MAX_CARDS_SCANNED = 5000;
 const MAX_PROFILES = 50;
+// A sync runs in steps so each transaction stays well inside Convex's limits
+// (4096 reads): lesson links a few hundred items at a time, then the owner's
+// cards and the member's cards a page at a time.
+const SYNC_ITEMS_PER_STEP = 300;
+const SYNC_CARDS_PER_STEP = 200;
+const SYNC_CLEANUP_PER_STEP = 400;
+// A sync asked for this recently and not started yet covers new changes too.
+const SYNC_DEDUPE_MS = 5 * 60_000;
 
 const roleValidator = v.union(v.literal("viewer"), v.literal("editor"));
+
+const syncStepValidator = v.union(
+  v.object({ phase: v.literal("lessons"), index: v.number() }),
+  v.object({ phase: v.literal("cards"), cursor: v.union(v.string(), v.null()) }),
+  v.object({ phase: v.literal("cleanup"), cursor: v.union(v.string(), v.null()) }),
+);
+export type SyncStep = Infer<typeof syncStepValidator>;
 
 // ---- Keeping members' copies in sync ----------------------------------------
 
 export async function scheduleSync(ctx: MutationCtx, unitId: Id<"units">) {
+  const now = Date.now();
   for (const share of await unitShares(ctx, unitId)) {
-    if (share.profileId) {
-      await ctx.scheduler.runAfter(0, internal.sharing.syncMember, { unitId, profileId: share.profileId });
-    }
+    if (!share.profileId) continue;
+    if (share.syncRequestedAt !== undefined && now - share.syncRequestedAt < SYNC_DEDUPE_MS) continue;
+    await startSync(ctx, share._id, unitId, share.profileId);
   }
+}
+
+async function startSync(ctx: MutationCtx, shareId: Id<"unitShares">, unitId: Id<"units">, profileId: Id<"profiles">) {
+  await ctx.db.patch("unitShares", shareId, { syncRequestedAt: Date.now() });
+  await ctx.scheduler.runAfter(0, internal.sharing.syncMember, { unitId, profileId });
 }
 
 // After the owner's items changed (details, gloss…): sync every shared unit
@@ -157,13 +179,11 @@ async function unitLessons(ctx: MutationCtx, unitId: Id<"units">) {
 async function unlinkProfile(ctx: MutationCtx, lessons: Doc<"lessons">[], profileId: Id<"profiles">) {
   for (const lesson of lessons) {
     if (lesson.profileId === profileId) continue;
-    for (const itemId of await lessonItemIds(ctx, lesson._id, profileId)) {
-      const link = await ctx.db
-        .query("lessonItems")
-        .withIndex("by_lessonId_and_itemId", (q) => q.eq("lessonId", lesson._id).eq("itemId", itemId))
-        .unique();
-      if (link) await ctx.db.delete("lessonItems", link._id);
-    }
+    const links = await ctx.db
+      .query("lessonItems")
+      .withIndex("by_lessonId_and_profileId", (q) => q.eq("lessonId", lesson._id).eq("profileId", profileId))
+      .take(1000);
+    for (const link of links) await ctx.db.delete("lessonItems", link._id);
   }
 }
 
@@ -176,91 +196,155 @@ export async function unlinkMembers(ctx: MutationCtx, lesson: Doc<"lessons">) {
   for (const link of links) if (link.profileId !== lesson.profileId) await ctx.db.delete("lessonItems", link._id);
 }
 
-export const syncMember = internalMutation({
-  args: { unitId: v.id("units"), profileId: v.id("profiles") },
-  handler: async (ctx, { unitId, profileId }) => {
-    await syncProfile(ctx, unitId, profileId);
-    return null;
-  },
-});
-
-// Brings one member profile's copies of the unit up to date (or removes its
-// links if it's no longer a member). Usually scheduled; called directly when
-// the caller needs to see the result at once.
-export async function syncProfile(ctx: MutationCtx, unitId: Id<"units">, profileId: Id<"profiles">) {
-  const unit = await ctx.db.get("units", unitId);
-  const lessons = unit ? await unitLessons(ctx, unitId) : [];
-  const share = unit && (await unitShares(ctx, unitId)).find((s) => s.profileId === profileId);
-  if (!unit || !share) {
-    await unlinkProfile(ctx, lessons, profileId);
-    return;
-  }
-
+// The member's copy of a source item (see mirrorItem), memoized per step.
+function copier(ctx: MutationCtx, profileId: Id<"profiles">) {
   const copies = new Map<Id<"items">, Id<"items"> | null>();
-  const copyOf = async (sourceId: Id<"items">) => {
+  return async (sourceId: Id<"items">) => {
     if (!copies.has(sourceId)) {
       const source = await ctx.db.get("items", sourceId);
       copies.set(sourceId, source ? await mirrorItem(ctx, profileId, source) : null);
     }
     return copies.get(sourceId)!;
   };
+}
+type CopyOf = ReturnType<typeof copier>;
 
-  // Lesson links: exactly the copies of the owner's items.
-  const unitSources = new Set<Id<"items">>();
-  for (const lesson of lessons) {
-    const wanted = new Set<Id<"items">>();
-    for (const sourceId of await lessonItemIds(ctx, lesson._id, unit.profileId)) {
-      unitSources.add(sourceId);
-      const copy = await copyOf(sourceId);
-      if (copy) wanted.add(copy);
-    }
-    const links = await ctx.db
-      .query("lessonItems")
-      .withIndex("by_lessonId_and_profileId", (q) => q.eq("lessonId", lesson._id).eq("profileId", profileId))
-      .take(1000);
-    for (const link of links) {
-      if (!wanted.delete(link.itemId)) await ctx.db.delete("lessonItems", link._id);
-    }
-    for (const itemId of wanted) await ctx.db.insert("lessonItems", { profileId, lessonId: lesson._id, itemId });
+// A member's links to a lesson: exactly the copies of the owner's items.
+async function syncLessonLinks(
+  ctx: MutationCtx,
+  ownerProfileId: Id<"profiles">,
+  lessonId: Id<"lessons">,
+  profileId: Id<"profiles">,
+  copyOf: CopyOf,
+) {
+  const sourceIds = await lessonItemIds(ctx, lessonId, ownerProfileId);
+  const wanted = new Set<Id<"items">>();
+  for (const sourceId of sourceIds) {
+    const copy = await copyOf(sourceId);
+    if (copy) wanted.add(copy);
+  }
+  const links = await ctx.db
+    .query("lessonItems")
+    .withIndex("by_lessonId_and_profileId", (q) => q.eq("lessonId", lessonId).eq("profileId", profileId))
+    .take(1000);
+  for (const link of links) {
+    if (!wanted.delete(link.itemId)) await ctx.db.delete("lessonItems", link._id);
+  }
+  for (const itemId of wanted) await ctx.db.insert("lessonItems", { profileId, lessonId, itemId });
+  return sourceIds;
+}
+
+// A synced copy of one of the owner's cards, unless the member already had
+// the same card.
+async function syncCard(ctx: MutationCtx, profileId: Id<"profiles">, card: Doc<"cards">, copyOf: CopyOf) {
+  const itemIds = (await Promise.all(card.itemIds.map(copyOf))).filter((id): id is Id<"items"> => id !== null);
+  const fields = {
+    itemIds,
+    kind: card.kind,
+    prompt: card.prompt,
+    cue: card.cue,
+    answer: card.answer,
+    accepted: card.accepted,
+  };
+  const copy = await ctx.db
+    .query("cards")
+    .withIndex("by_profileId_and_sourceCardId", (q) => q.eq("profileId", profileId).eq("sourceCardId", card._id))
+    .first();
+  if (copy) {
+    const changed = (Object.keys(fields) as (keyof typeof fields)[]).some((k) => !sameJson(copy[k], fields[k]));
+    if (changed) await ctx.db.patch("cards", copy._id, fields);
+  } else if (!(await hasSameCard(ctx, profileId, card))) {
+    await ctx.db.insert("cards", { profileId, ...fields, sourceCardId: card._id });
+  }
+}
+
+// One step of bringing a member profile's copies of the unit up to date (or
+// removing its links if it's no longer a member); schedules the next step.
+// Returns the next step, or null when done (tests drive the steps).
+export const syncMember = internalMutation({
+  args: { unitId: v.id("units"), profileId: v.id("profiles"), step: v.optional(syncStepValidator) },
+  handler: async (ctx, { unitId, profileId, step }): Promise<SyncStep | null> => {
+    const next = await syncStep(ctx, unitId, profileId, step ?? { phase: "lessons", index: 0 });
+    if (next) await ctx.scheduler.runAfter(0, internal.sharing.syncMember, { unitId, profileId, step: next });
+    return next;
+  },
+});
+
+async function syncStep(
+  ctx: MutationCtx,
+  unitId: Id<"units">,
+  profileId: Id<"profiles">,
+  step: SyncStep,
+): Promise<SyncStep | null> {
+  const unit = await ctx.db.get("units", unitId);
+  const lessons = unit ? await unitLessons(ctx, unitId) : [];
+  const share = unit && (await unitShares(ctx, unitId)).find((s) => s.profileId === profileId);
+  if (!unit || !share) {
+    await unlinkProfile(ctx, lessons, profileId);
+    return null;
   }
 
-  // Cards: a synced copy of each of the owner's cards for the unit's items,
-  // unless the member already had the same card.
+  if (step.phase === "lessons") {
+    // From here on, new changes need a new sync.
+    if (step.index === 0 && share.syncRequestedAt !== undefined) {
+      await ctx.db.patch("unitShares", share._id, { syncRequestedAt: undefined });
+    }
+    const copyOf = copier(ctx, profileId);
+    let index = step.index;
+    let items = 0;
+    while (index < lessons.length && items < SYNC_ITEMS_PER_STEP) {
+      items += (await syncLessonLinks(ctx, unit.profileId, lessons[index]._id, profileId, copyOf)).length;
+      index++;
+    }
+    return index < lessons.length ? { phase: "lessons", index } : { phase: "cards", cursor: null };
+  }
+
+  if (step.phase === "cards") {
+    // A page of the owner's cards; those for the unit's items get copies.
+    const sources = new Set<Id<"items">>();
+    for (const lesson of lessons) {
+      for (const id of await lessonItemIds(ctx, lesson._id, unit.profileId)) sources.add(id);
+    }
+    const page = await ctx.db
+      .query("cards")
+      .withIndex("by_profileId", (q) => q.eq("profileId", unit.profileId))
+      .paginate({ cursor: step.cursor, numItems: SYNC_CARDS_PER_STEP });
+    const copyOf = copier(ctx, profileId);
+    for (const card of page.page) {
+      if (card.itemIds.some((id) => sources.has(id))) await syncCard(ctx, profileId, card, copyOf);
+    }
+    return page.isDone ? { phase: "cleanup", cursor: null } : { phase: "cards", cursor: page.continueCursor };
+  }
+
+  // Copies of cards the owner (or an editor) deleted.
+  const page = await ctx.db
+    .query("cards")
+    .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
+    .paginate({ cursor: step.cursor, numItems: SYNC_CLEANUP_PER_STEP });
+  for (const card of page.page) {
+    if (card.sourceCardId && (await ctx.db.get("cards", card.sourceCardId)) === null) {
+      await ctx.db.delete("cards", card._id);
+    }
+  }
+  return page.isDone ? null : { phase: "cleanup", cursor: page.continueCursor };
+}
+
+// Syncs one lesson for a member at once (links and the cards for its items),
+// for an editor who needs to see their copies right after a change. The
+// scheduled sync of the whole unit still follows.
+export async function syncLessonNow(ctx: MutationCtx, lessonId: Id<"lessons">, profileId: Id<"profiles">) {
+  const lesson = await ctx.db.get("lessons", lessonId);
+  const unit = lesson && (await ctx.db.get("units", lesson.unitId));
+  if (!lesson || !unit || unit.profileId === profileId) return;
+  if (!(await unitShares(ctx, unit._id)).some((s) => s.profileId === profileId)) return;
+  const copyOf = copier(ctx, profileId);
+  const sources = new Set(await syncLessonLinks(ctx, unit.profileId, lessonId, profileId, copyOf));
   const ownerCards = await ctx.db
     .query("cards")
     .withIndex("by_profileId", (q) => q.eq("profileId", unit.profileId))
     .take(MAX_CARDS_SCANNED);
   for (const card of ownerCards) {
-    if (!card.itemIds.some((id) => unitSources.has(id))) continue;
-    const itemIds = (await Promise.all(card.itemIds.map(copyOf))).filter((id): id is Id<"items"> => id !== null);
-    const fields = {
-      itemIds,
-      kind: card.kind,
-      prompt: card.prompt,
-      cue: card.cue,
-      answer: card.answer,
-      accepted: card.accepted,
-    };
-    const copy = await ctx.db
-      .query("cards")
-      .withIndex("by_profileId_and_sourceCardId", (q) => q.eq("profileId", profileId).eq("sourceCardId", card._id))
-      .first();
-    if (copy) {
-      const changed = (Object.keys(fields) as (keyof typeof fields)[]).some((k) => !sameJson(copy[k], fields[k]));
-      if (changed) await ctx.db.patch("cards", copy._id, fields);
-    } else if (!(await hasSameCard(ctx, profileId, card))) {
-      await ctx.db.insert("cards", { profileId, ...fields, sourceCardId: card._id });
-    }
-  }
-  // Copies of cards the owner (or an editor) deleted.
-  const memberCards = await ctx.db
-    .query("cards")
-    .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
-    .take(MAX_CARDS_SCANNED);
-  for (const card of memberCards) {
-    if (card.sourceCardId && (await ctx.db.get("cards", card.sourceCardId)) === null) {
-      await ctx.db.delete("cards", card._id);
-    }
+    if (card.itemIds.some((id) => sources.has(id))) await syncCard(ctx, profileId, card, copyOf);
   }
 }
 
@@ -283,7 +367,7 @@ async function attach(ctx: MutationCtx, share: Doc<"unitShares">, profileId: Id<
   if (share.profileId === profileId) return;
   if (share.profileId) await unlinkProfile(ctx, await unitLessons(ctx, share.unitId), share.profileId);
   await ctx.db.patch("unitShares", share._id, { profileId, order: await nextUnitOrder(ctx, profileId) });
-  await ctx.scheduler.runAfter(0, internal.sharing.syncMember, { unitId: share.unitId, profileId });
+  await startSync(ctx, share._id, share.unitId, profileId);
 }
 
 // A new profile picks up units waiting for its language pair, if it's the
