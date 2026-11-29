@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { requireProfile, requireUserId } from "./lib/auth";
 import { isBaseLanguage, isTargetLanguage } from "./lib/languages";
 import { getUserSettings, patchUserSettings } from "./settings";
+import { attachPendingShares } from "./sharing";
 
 const MAX_PROFILES = 50;
 
@@ -67,6 +68,7 @@ export const create = mutation({
       goal: args.goal?.trim() || undefined,
     });
     await patchUserSettings(ctx, userId, { activeProfileId: profileId });
+    await attachPendingShares(ctx, (await ctx.db.get("profiles", profileId))!);
     return profileId;
   },
 });

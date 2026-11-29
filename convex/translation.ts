@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { requireProfile, requireUserIdInAction } from "./lib/auth";
 import { recordEvidence, recordMistake, upsertItem } from "./items";
-import { sameScope, scopeArgs, scopeItemIds, type Scope } from "./lib/scope";
+import { authorNames, sameScope, scopeArgs, scopeContentProfiles, scopeItemIds, type Scope } from "./lib/scope";
 import { DEFAULT_STT_MODEL, ttsVoicesFor } from "./lib/voices";
 import { speak, transcribe } from "./ai/voice";
 import { generateExercise, gradeAnswer, type Graded } from "./ai/translationAi";
@@ -145,26 +145,45 @@ export const get = query({
   },
 });
 
-// Answered sentences for the lesson, newest first, to look back at.
+// Answered sentences for the lesson or unit, newest first, to look back at.
+// In a shared unit this includes other members' sentences ("by …"), without
+// their answers.
 export const history = query({
   args: { profileId: v.id("profiles"), ...scopeArgs },
   handler: async (ctx, { profileId, lessonId, unitId }) => {
     await requireProfile(ctx, profileId);
-    const answered = await ctx.db
-      .query("exercises")
-      .withIndex("by_profileId_and_status", (q) => q.eq("profileId", profileId).eq("status", "answered"))
+    const scope = { lessonId, unitId };
+    const profiles = new Set(await scopeContentProfiles(ctx, profileId, scope));
+    const answered = await (lessonId
+      ? ctx.db
+          .query("exercises")
+          .withIndex("by_lessonId_and_status", (q) => q.eq("lessonId", lessonId).eq("status", "answered"))
+      : unitId
+        ? ctx.db
+            .query("exercises")
+            .withIndex("by_unitId_and_status", (q) => q.eq("unitId", unitId).eq("status", "answered"))
+        : ctx.db
+            .query("exercises")
+            .withIndex("by_profileId_and_status", (q) => q.eq("profileId", profileId).eq("status", "answered"))
+    )
       .order("desc")
       .take(200);
-    const rows = answered.filter((e) => sameScope(e, { lessonId, unitId })).slice(0, 30);
+    const rows = answered.filter((e) => sameScope(e, scope) && profiles.has(e.profileId)).slice(0, 30);
+    const author = authorNames(ctx);
     return await Promise.all(
       rows.map(async (exercise) => {
-        const attempt = await ctx.db
-          .query("attempts")
-          .withIndex("by_exerciseId", (q) => q.eq("exerciseId", exercise._id))
-          .first();
+        const mine = exercise.profileId === profileId;
+        const attempt = mine
+          ? await ctx.db
+              .query("attempts")
+              .withIndex("by_exerciseId", (q) => q.eq("exerciseId", exercise._id))
+              .first()
+          : null;
         return {
           _id: exercise._id,
           _creationTime: exercise._creationTime,
+          mine,
+          authorName: mine ? null : await author(exercise.profileId),
           prompt: exercise.prompt ?? "",
           answer: exercise.answers[0] ?? "",
           audioUrl: exercise.audioStorageId ? await ctx.storage.getUrl(exercise.audioStorageId) : null,

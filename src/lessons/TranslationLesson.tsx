@@ -7,6 +7,7 @@ import { Keyboard, Loader2, Mic, Square } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { languageName } from "../i18n";
+import { AuthorTag } from "./AuthorTag";
 import { ListenControls } from "../lib/ListenControls";
 import { track } from "../lib/posthog";
 import { uploadRecording } from "../voice/upload";
@@ -80,6 +81,8 @@ function SentenceHistory({
   const history = useQuery(api.translation.history, { profileId, lessonId, unitId });
   const rows = (history ?? []).filter((row) => row._id !== currentId);
   if (rows.length === 0) return null;
+  // Tags only where other members' sentences are listed too.
+  const mixed = rows.some((row) => !row.mine);
   return (
     <details className="rounded-xl border border-gray-200 bg-white p-4">
       <summary className="cursor-pointer text-sm font-semibold uppercase tracking-wide text-gray-500">
@@ -88,7 +91,10 @@ function SentenceHistory({
       <ul className="mt-3 divide-y divide-gray-100">
         {rows.map((row) => (
           <li key={row._id} className="space-y-1 py-3 text-sm">
-            <p className="text-gray-500">{row.prompt}</p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-gray-500">{row.prompt}</p>
+              {mixed && <AuthorTag mine={row.mine} authorName={row.authorName} />}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-gray-900">{row.answer}</span>
               {row.audioUrl && <ListenControls getUrl={async () => row.audioUrl} size={14} />}

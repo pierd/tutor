@@ -9,6 +9,7 @@ import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { TARGET_LANGUAGES } from "../../convex/lib/languages";
 import { ListenControls } from "../lib/ListenControls";
 import { track } from "../lib/posthog";
+import { AuthorTag } from "./AuthorTag";
 import { tokenize, type Entry } from "./glossaryTokens";
 
 type ReadingDoc = NonNullable<FunctionReturnType<typeof api.reading.current>>;
@@ -28,7 +29,7 @@ export function Reading({ profile, lessonId, unitId }: { profile: Doc<"profiles"
     unitId,
   });
   const [viewingId, setViewingId] = useState<Id<"readings"> | null>(null);
-  const viewed = useQuery(api.reading.get, viewingId ? { readingId: viewingId } : "skip");
+  const viewed = useQuery(api.reading.get, viewingId ? { readingId: viewingId, profileId: profile._id } : "skip");
   const [withImages, setWithImages] = useState(false);
   const generate = useMutation(api.reading.generate);
 
@@ -66,7 +67,7 @@ export function Reading({ profile, lessonId, unitId }: { profile: Doc<"profiles"
       ) : shown?.status === "failed" ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">{t("reading.failed")}</p>
       ) : shown?.status === "ready" ? (
-        <ReadingView key={shown._id} reading={shown} targetLang={profile.targetLang} />
+        <ReadingView key={shown._id} reading={shown} profileId={profile._id} targetLang={profile.targetLang} />
       ) : null}
 
       {history && history.length > 0 && (
@@ -74,6 +75,8 @@ export function Reading({ profile, lessonId, unitId }: { profile: Doc<"profiles"
           <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">{t("reading.history")}</h3>
           <ul className="divide-y divide-gray-100">
             {history.map((entry) => {
+              // Tags only where other members' texts are listed too.
+              const mixed = history.some((e) => !e.mine);
               const active = entry._id === shown?._id;
               return (
                 <li key={entry._id}>
@@ -87,7 +90,8 @@ export function Reading({ profile, lessonId, unitId }: { profile: Doc<"profiles"
                       {entry.withImages && <ImageIcon size={14} className="shrink-0 text-gray-400" />}
                       {entry.title}
                     </span>
-                    <span className="shrink-0 text-xs text-gray-500">
+                    <span className="flex shrink-0 items-center gap-2 text-xs text-gray-500">
+                      {mixed && <AuthorTag mine={entry.mine} authorName={entry.authorName} />}
                       {entry.lastScore !== undefined && `${Math.round(entry.lastScore * 100)}% · `}
                       {new Date(entry._creationTime).toLocaleDateString(i18n.language)}
                     </span>
@@ -102,7 +106,15 @@ export function Reading({ profile, lessonId, unitId }: { profile: Doc<"profiles"
   );
 }
 
-function ReadingView({ reading, targetLang }: { reading: ReadingDoc; targetLang: string }) {
+function ReadingView({
+  reading,
+  profileId,
+  targetLang,
+}: {
+  reading: ReadingDoc;
+  profileId: Id<"profiles">;
+  targetLang: string;
+}) {
   const { t } = useTranslation();
   // Tapped word as "paragraph:token", so repeated words open only where tapped.
   const [selected, setSelected] = useState<string | null>(null);
@@ -150,7 +162,10 @@ function ReadingView({ reading, targetLang }: { reading: ReadingDoc; targetLang:
     <div className="space-y-4">
       <article className="space-y-3 rounded-xl border border-gray-200 bg-white p-6">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-xl font-bold text-gray-900">{reading.title}</h2>
+          <div className="space-y-1">
+            <h2 className="text-xl font-bold text-gray-900">{reading.title}</h2>
+            {!reading.mine && <AuthorTag mine={false} authorName={reading.authorName} />}
+          </div>
           <ListenControls getUrl={() => audio({ readingId: reading._id })} />
         </div>
         <p className="-mt-2 text-sm text-gray-400">{t("reading.tapHint")}</p>
@@ -252,6 +267,7 @@ function ReadingView({ reading, targetLang }: { reading: ReadingDoc; targetLang:
               onClick={() =>
                 void submit({
                   readingId: reading._id,
+                  profileId,
                   answers: answers.map((a) => a ?? -1),
                   lookedUp: [...lookedUp],
                 }).then((result) => {

@@ -101,6 +101,22 @@ const schema = defineSchema({
     closedAt: v.optional(v.number()),
   }).index("by_profileId_and_order", ["profileId", "order"]),
 
+  // A unit shared by its owner (the unit's profile) with another user, as a
+  // viewer (practises, generates readings/sentences) or an editor (also
+  // changes lessons and their content). It shows up in the recipient's
+  // profile with the same language pair; `profileId` is absent until they
+  // have one. Each member practises synced copies of the unit's items and
+  // cards in their own profile (convex/sharing.ts), so progress is their own.
+  unitShares: defineTable({
+    unitId: v.id("units"),
+    userId: v.id("users"),
+    role: v.union(v.literal("viewer"), v.literal("editor")),
+    profileId: v.optional(v.id("profiles")),
+  })
+    .index("by_unitId", ["unitId"])
+    .index("by_userId", ["userId"])
+    .index("by_profileId", ["profileId"]),
+
   lessons: defineTable({
     profileId: v.id("profiles"),
     unitId: v.id("units"),
@@ -123,6 +139,9 @@ const schema = defineSchema({
     itemId: v.id("items"),
   })
     .index("by_lessonId_and_itemId", ["lessonId", "itemId"])
+    // A shared lesson has the owner's links plus each member's links to
+    // their own copies of the items.
+    .index("by_lessonId_and_profileId", ["lessonId", "profileId"])
     .index("by_itemId", ["itemId"]),
 
   // Ready-made practice material for cheap modes (flashcards, say the word).
@@ -137,9 +156,12 @@ const schema = defineSchema({
     cue: v.optional(v.string()),
     answer: v.string(),
     accepted: v.array(v.string()),
+    // A member's copy of a shared unit's card, kept in sync with it.
+    sourceCardId: v.optional(v.id("cards")),
   })
     .index("by_profileId", ["profileId"])
-    .index("by_profileId_and_prompt", ["profileId", "prompt"]),
+    .index("by_profileId_and_prompt", ["profileId", "prompt"])
+    .index("by_profileId_and_sourceCardId", ["profileId", "sourceCardId"]),
 
   // Reading comprehension: a generated text per lesson or unit (neither =
   // Everything), reused until the learner asks for a new one.
@@ -182,7 +204,19 @@ const schema = defineSchema({
     lastScore: v.optional(v.number()),
     lastAnswers: v.optional(v.array(v.number())),
     error: v.optional(v.string()),
-  }).index("by_profileId", ["profileId"]),
+  })
+    .index("by_profileId", ["profileId"])
+    .index("by_lessonId", ["lessonId"])
+    .index("by_unitId", ["unitId"]),
+
+  // A member's own answers to a reading someone else in a shared unit
+  // generated (the generator's are on the reading itself).
+  readingResults: defineTable({
+    readingId: v.id("readings"),
+    profileId: v.id("profiles"),
+    score: v.number(),
+    answers: v.array(v.number()),
+  }).index("by_readingId_and_profileId", ["readingId", "profileId"]),
 
   // Coach chat: one row per conversation (agent-component thread).
   coachThreads: defineTable({
@@ -265,6 +299,9 @@ const schema = defineSchema({
     lapses: v.number(),
     lastReviewedAt: v.optional(v.number()),
     suspended: v.boolean(),
+    // Created as a member's copy of a shared unit's item: its content (not
+    // progress) follows the source until the member edits it themselves.
+    sourceItemId: v.optional(v.id("items")),
   })
     .index("by_profileId_and_kind_and_key", ["profileId", "kind", "key"])
     .index("by_profileId_and_due", ["profileId", "due"]),
@@ -328,7 +365,10 @@ const schema = defineSchema({
     hint: v.optional(v.string()),
     audioStorageId: v.optional(v.id("_storage")),
     error: v.optional(v.string()),
-  }).index("by_profileId_and_status", ["profileId", "status"]),
+  })
+    .index("by_profileId_and_status", ["profileId", "status"])
+    .index("by_lessonId_and_status", ["lessonId", "status"])
+    .index("by_unitId_and_status", ["unitId", "status"]),
 
   attempts: defineTable({
     exerciseId: v.id("exercises"),

@@ -8,28 +8,73 @@ import { ttsVoicesFor } from "./lib/voices";
 import { speak } from "./ai/voice";
 import { drawIllustration, generateReading } from "./ai/readingAi";
 import { recordEvidence } from "./items";
-import { sameScope, scopeArgs, scopeItemIds, scopeTitle, type Scope } from "./lib/scope";
+import {
+  authorNames,
+  memberProfileIds,
+  sameScope,
+  scopeArgs,
+  scopeContentProfiles,
+  scopeItemIds,
+  scopeTitle,
+  userUnitAccess,
+  type Scope,
+} from "./lib/scope";
 import { createAiContext } from "./lib/posthogAi";
 
 // Reading comprehension: one AI-written text per lesson, reused until the
 // learner asks for a new one. Questions are graded locally; tapping a word
-// records `lookup` evidence for its item.
+// records `lookup` evidence for its item. In a shared unit every member sees
+// (and can take) the texts any of them generated; a member's answers to
+// someone else's text are kept in `readingResults`.
 
 const MAX_TARGETS = 25;
 
+// Texts for the scope the profile sees, newest first: its own, plus other
+// members' in a shared lesson or unit.
 async function readingsFor(ctx: QueryCtx, profileId: Id<"profiles">, scope: Scope) {
-  const rows = await ctx.db
-    .query("readings")
-    .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
+  const profiles = new Set(await scopeContentProfiles(ctx, profileId, scope));
+  const { lessonId, unitId } = scope;
+  const rows = await (lessonId
+    ? ctx.db.query("readings").withIndex("by_lessonId", (q) => q.eq("lessonId", lessonId))
+    : unitId
+      ? ctx.db.query("readings").withIndex("by_unitId", (q) => q.eq("unitId", unitId))
+      : ctx.db.query("readings").withIndex("by_profileId", (q) => q.eq("profileId", profileId))
+  )
     .order("desc")
     .take(100);
-  return rows.filter((r) => sameScope(r, scope));
+  return rows.filter((r) => sameScope(r, scope) && profiles.has(r.profileId));
 }
 
-async function withUrls(ctx: QueryCtx, reading: Doc<"readings">) {
+// Whether the profile may see the text: its own, or one from a lesson or
+// unit it shares with the text's author.
+async function visibleTo(ctx: QueryCtx, reading: Doc<"readings">, profileId: Id<"profiles">) {
+  if (reading.profileId === profileId) return true;
+  const unitId = reading.unitId ?? (reading.lessonId && (await ctx.db.get("lessons", reading.lessonId))?.unitId);
+  const unit = unitId ? await ctx.db.get("units", unitId) : null;
+  if (unit === null) return false;
+  const members = await memberProfileIds(ctx, unit);
+  return members.includes(profileId) && members.includes(reading.profileId);
+}
+
+async function resultFor(ctx: QueryCtx, readingId: Id<"readings">, profileId: Id<"profiles">) {
+  return await ctx.db
+    .query("readingResults")
+    .withIndex("by_readingId_and_profileId", (q) => q.eq("readingId", readingId).eq("profileId", profileId))
+    .unique();
+}
+
+// The text as `profileId` sees it: whose it is, and that profile's own last
+// answers.
+async function withUrls(ctx: QueryCtx, reading: Doc<"readings">, profileId: Id<"profiles">) {
   const { audioStorageId, illustrations, ...rest } = reading;
+  const mine = reading.profileId === profileId;
+  const result = mine ? null : await resultFor(ctx, reading._id, profileId);
   return {
     ...rest,
+    mine,
+    authorName: mine ? null : await authorNames(ctx)(reading.profileId),
+    lastScore: mine ? reading.lastScore : result?.score,
+    lastAnswers: mine ? reading.lastAnswers : result?.answers,
     hasAudio: audioStorageId !== undefined,
     illustrations: await Promise.all(
       (illustrations ?? []).map(async ({ paragraph, storageId, failed }) => ({
@@ -47,17 +92,17 @@ export const current = query({
   handler: async (ctx, { profileId, lessonId, unitId }) => {
     await requireProfile(ctx, profileId);
     const [latest] = await readingsFor(ctx, profileId, { lessonId, unitId });
-    return latest ? await withUrls(ctx, latest) : null;
+    return latest ? await withUrls(ctx, latest, profileId) : null;
   },
 });
 
 export const get = query({
-  args: { readingId: v.id("readings") },
-  handler: async (ctx, { readingId }) => {
+  args: { readingId: v.id("readings"), profileId: v.id("profiles") },
+  handler: async (ctx, { readingId, profileId }) => {
+    await requireProfile(ctx, profileId);
     const reading = await ctx.db.get("readings", readingId);
-    if (reading === null) return null;
-    await requireProfile(ctx, reading.profileId);
-    return await withUrls(ctx, reading);
+    if (reading === null || !(await visibleTo(ctx, reading, profileId))) return null;
+    return await withUrls(ctx, reading, profileId);
   },
 });
 
@@ -66,16 +111,22 @@ export const history = query({
   args: { profileId: v.id("profiles"), ...scopeArgs },
   handler: async (ctx, { profileId, lessonId, unitId }) => {
     await requireProfile(ctx, profileId);
-    const rows = await readingsFor(ctx, profileId, { lessonId, unitId });
-    return rows
-      .filter((r) => r.status === "ready")
-      .map((r) => ({
-        _id: r._id,
-        _creationTime: r._creationTime,
-        title: r.title ?? "",
-        lastScore: r.lastScore,
-        withImages: r.withImages ?? false,
-      }));
+    const rows = (await readingsFor(ctx, profileId, { lessonId, unitId })).filter((r) => r.status === "ready");
+    const author = authorNames(ctx);
+    return await Promise.all(
+      rows.map(async (r) => {
+        const mine = r.profileId === profileId;
+        return {
+          _id: r._id,
+          _creationTime: r._creationTime,
+          title: r.title ?? "",
+          mine,
+          authorName: mine ? null : await author(r.profileId),
+          lastScore: mine ? r.lastScore : (await resultFor(ctx, r._id, profileId))?.score,
+          withImages: r.withImages ?? false,
+        };
+      }),
+    );
   },
 });
 
@@ -245,19 +296,24 @@ export const fail = internalMutation({
 // Records the outcome: lookups are soft fails for their items; questions
 // answered correctly credit the items they test (wrong answers only count as
 // exposure, since a comprehension slip doesn't pin down a word).
+// `profileId` is the reader's: evidence goes to their items, also for a text
+// another member generated.
 export const submit = mutation({
   args: {
     readingId: v.id("readings"),
+    profileId: v.id("profiles"),
     answers: v.array(v.number()),
     lookedUp: v.array(v.string()),
   },
-  handler: async (ctx, { readingId, answers, lookedUp }) => {
+  handler: async (ctx, { readingId, profileId, answers, lookedUp }) => {
+    await requireProfile(ctx, profileId);
     const reading = await ctx.db.get("readings", readingId);
-    if (reading === null || reading.status !== "ready") throw new Error("Reading not found");
-    await requireProfile(ctx, reading.profileId);
+    if (reading === null || reading.status !== "ready" || !(await visibleTo(ctx, reading, profileId))) {
+      throw new Error("Reading not found");
+    }
     const items = await ctx.db
       .query("items")
-      .withIndex("by_profileId_and_kind_and_key", (q) => q.eq("profileId", reading.profileId))
+      .withIndex("by_profileId_and_kind_and_key", (q) => q.eq("profileId", profileId))
       .take(2000);
     const byKey = new Map(items.map((item) => [item.key, item]));
     const outcomes = new Map<string, "correct" | "exposure" | "lookup">();
@@ -275,20 +331,33 @@ export const submit = mutation({
     const score = reading.questions.length
       ? reading.questions.filter((q, i) => answers[i] === q.answerIndex).length / reading.questions.length
       : 0;
-    await ctx.db.patch("readings", readingId, { lastScore: score, lastAnswers: answers });
+    if (reading.profileId === profileId) {
+      await ctx.db.patch("readings", readingId, { lastScore: score, lastAnswers: answers });
+    } else {
+      const result = await resultFor(ctx, readingId, profileId);
+      if (result) await ctx.db.patch("readingResults", result._id, { score, answers });
+      else await ctx.db.insert("readingResults", { readingId, profileId, score, answers });
+    }
     return score;
   },
 });
 
 // ---- Read aloud ---------------------------------------------------------------
 
+// A text the user may hear: theirs, or one shared with them through a unit.
 export const ownedReading = internalQuery({
   args: { readingId: v.id("readings"), userId: v.id("users") },
   handler: async (ctx, { readingId, userId }) => {
     const reading = await ctx.db.get("readings", readingId);
     if (reading === null) return null;
     const profile = await ctx.db.get("profiles", reading.profileId);
-    if (profile === null || profile.userId !== userId) return null;
+    if (profile === null) return null;
+    if (profile.userId !== userId) {
+      const unitId = reading.unitId ?? (reading.lessonId && (await ctx.db.get("lessons", reading.lessonId))?.unitId);
+      const unit = unitId ? await ctx.db.get("units", unitId) : null;
+      const access = unit && (await userUnitAccess(ctx, userId, unit));
+      if (!access || !(await visibleTo(ctx, reading, access.profileId))) return null;
+    }
     const audioUrl = reading.audioStorageId ? await ctx.storage.getUrl(reading.audioStorageId) : null;
     return { text: reading.text, targetLang: profile.targetLang, audioUrl };
   },

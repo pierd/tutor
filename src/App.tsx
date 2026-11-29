@@ -109,9 +109,10 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
   const profile = routed ?? active;
   const activeId = active?._id;
   const routedId = routed?._id;
-  // A lesson in the URL that doesn't exist or belongs to another profile.
-  const badLesson = routeLesson === null || (routeLesson !== undefined && routeLesson.profileId !== routedId);
-  const badUnit = routeUnit === null || (routeUnit !== undefined && routeUnit.profileId !== routedId);
+  // A lesson or unit in the URL that doesn't exist or isn't in this profile
+  // (its own, or shared to it).
+  const badLesson = routeLesson === null || (routeLesson !== undefined && routeLesson.access.profileId !== routedId);
+  const badUnit = routeUnit === null || (routeUnit !== undefined && routeUnit.access.profileId !== routedId);
 
   // Send unknown URLs, unknown profiles and bad lessons to a valid page.
   const redirect =

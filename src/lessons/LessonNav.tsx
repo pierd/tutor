@@ -9,6 +9,9 @@ import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { useMinuteClock } from "../lib/useMinuteClock";
 import { Link } from "../lib/Link";
 import { profilePath } from "../lib/routes";
+import { navigate } from "../lib/router";
+import { SharedBadge, ShareUnitDialog } from "./ShareUnit";
+import { PendingShares } from "./PendingShares";
 
 export type Selection =
   | { kind: "everything" }
@@ -111,11 +114,13 @@ export function LessonNav({
   const starter = useQuery(api.units.starterUnitFor, { profileId: profile._id });
   const addStarter = useMutation(api.units.addStarterUnit);
   const { isCollapsed, toggle } = useCollapsedUnits(profile._id);
+  const [sharingUnit, setSharingUnit] = useState<{ _id: Id<"units">; title: string } | null>(null);
 
   if (tree === undefined) return null;
 
   return (
     <nav className="space-y-4">
+      <PendingShares profile={profile} />
       <Row
         title={t("nav.everything")}
         progress={tree.everything}
@@ -164,6 +169,25 @@ export function LessonNav({
                   className={`mt-1 ${active ? "bg-gray-700 [&>div]:bg-white" : ""}`}
                 />
               </Link>
+              {unit.sharing && (
+                <button
+                  onClick={() => setSharingUnit(unit)}
+                  title={
+                    unit.sharing.role === "owner"
+                      ? t("sharing.sharedWith", { count: unit.sharing.members })
+                      : t("sharing.sharedBy", { name: unit.sharing.ownerName })
+                  }
+                  aria-label={t("sharing.options")}
+                  className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+                >
+                  <Users size={14} />
+                  {unit.sharing.role === "owner" ? (
+                    <span className="text-[10px] leading-none">{unit.sharing.members}</span>
+                  ) : (
+                    <SharedBadge role={unit.sharing.role} />
+                  )}
+                </button>
+              )}
             </div>
             {lessons.map((lesson) => (
               <Row
@@ -179,6 +203,17 @@ export function LessonNav({
           </div>
         );
       })}
+      {sharingUnit && (
+        <ShareUnitDialog
+          unitId={sharingUnit._id}
+          unitTitle={sharingUnit.title}
+          onClose={() => setSharingUnit(null)}
+          onLeft={() => {
+            setSharingUnit(null);
+            navigate(profilePath(profile._id));
+          }}
+        />
+      )}
       {starter && (
         <button
           onClick={() => void addStarter({ profileId: profile._id })}

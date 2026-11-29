@@ -328,5 +328,48 @@
     "revokeConfirm": "Revoke “{{name}}”? Assistants using it will lose access.",
     "copy": "Copy",
     "createFailed": "Couldn't create the token. You can have up to 20; revoke ones you don't use and try again."
+  },
+  "sharing": {
+    "title": "Share “{{title}}”",
+    "close": "Close",
+    "explain": "Everyone keeps their own progress. Readings and sentences anyone generates in this unit are visible to all.",
+    "email": "Email",
+    "emailPlaceholder": "Their Tutor account email",
+    "roleLabel": "Role",
+    "roleFor": "Role of {{name}}",
+    "share": "Share",
+    "roles": "Viewers practise and generate readings and sentences. Editors can also change the lessons and their words and cards.",
+    "role": {
+      "viewer": "Viewer",
+      "editor": "Editor"
+    },
+    "roleHelp": {
+      "viewer": "You can practise everything in it and generate readings and sentences, but not change its lessons.",
+      "editor": "You can also change its lessons, words and cards; your changes reach everyone."
+    },
+    "notShared": "Not shared with anyone yet.",
+    "pending": {
+      "noProfile": "Shows up once they have a profile with this language pair",
+      "choosing": "Waiting for them to pick one of their profiles"
+    },
+    "remove": "Stop sharing with {{name}}",
+    "sharedBy": "Shared by {{name}}",
+    "sharedWith_one": "Shared with {{count}} person",
+    "sharedWith_other": "Shared with {{count}} people",
+    "options": "Sharing options",
+    "leave": "Leave this unit",
+    "leaveConfirm": "Leave this unit? Your progress on its words stays in your profile.",
+    "yours": "Yours",
+    "by": "by {{name}}",
+    "error": {
+      "noSuchUser": "No Tutor user with that email.",
+      "ownUnit": "That's you: you already own this unit.",
+      "other": "Couldn't share. Try again."
+    },
+    "pendingPrompt": "{{name}} shared “{{title}}” with you. Add it to:",
+    "pickProfile": "Profile",
+    "add": "Add",
+    "inProfile": "Shown in profile",
+    "moveHint": "Moving it keeps your progress on its words in the old profile."
   }
 }

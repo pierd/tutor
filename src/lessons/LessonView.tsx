@@ -1,7 +1,10 @@
 import { useMutation } from "convex/react";
 import { useQuery, useStableQuery } from "../lib/useQuery";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, BookOpen, Eye, Glasses, Layers, Loader2, Mic, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, Eye, Glasses, Layers, Loader2, Mic, Sparkles, Users } from "lucide-react";
+import { useState } from "react";
+import { navigate } from "../lib/router";
+import { SharedBadge, ShareUnitDialog } from "./ShareUnit";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { track } from "../lib/posthog";
@@ -56,13 +59,46 @@ export function LessonView({
       : tree?.everything;
   const title = lessonId ? lesson?.title : unitId ? unit?.title : t("nav.everything");
   const scope = { lessonId, unitId };
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const sharing = unitId ? tree?.units.find((u) => u._id === unitId)?.sharing : undefined;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
-        {lesson && <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{lesson.unitTitle}</p>}
+        {lesson && (
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+            {lesson.unitTitle}
+            {lesson.access.role !== "owner" && <SharedBadge role={lesson.access.role} />}
+          </p>
+        )}
         {unitId && <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t("nav.wholeUnit")}</p>}
-        <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
+          {unit && (
+            <button
+              onClick={() => setSharingOpen(true)}
+              className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-100"
+            >
+              <Users size={14} />
+              {unit.access.role === "owner"
+                ? sharing?.role === "owner"
+                  ? t("sharing.sharedWith", { count: sharing.members })
+                  : t("sharing.share")
+                : <>
+                    {t("sharing.sharedBy", { name: sharing && sharing.role !== "owner" ? sharing.ownerName : "" })}
+                    <SharedBadge role={unit.access.role} />
+                  </>}
+            </button>
+          )}
+        </div>
+        {sharingOpen && unit && (
+          <ShareUnitDialog
+            unitId={unit._id}
+            unitTitle={unit.title}
+            onClose={() => setSharingOpen(false)}
+            onLeft={() => navigate(profilePath(profile._id))}
+          />
+        )}
         {!lessonId && !unitId && profile.goal && <p className="mt-1 text-sm text-gray-500">{profile.goal}</p>}
         {lesson?.description && <p className="mt-1 text-sm text-gray-500">{lesson.description}</p>}
         {unit?.description && <p className="mt-1 text-sm text-gray-500">{unit.description}</p>}
@@ -85,12 +121,12 @@ export function LessonView({
         <div className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-6">
           <p className="text-sm text-red-700">{t("lessonStatus.buildFailed")}</p>
           {lesson.error && <p className="text-xs text-red-500">{lesson.error}</p>}
-          <button
+          {lesson.access.role !== "viewer" && <button
             onClick={() => void rebuild({ lessonId: lesson._id })}
             className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm"
           >
             {t("lessonStatus.retry")}
-          </button>
+          </button>}
         </div>
       ) : mode === undefined ? (
         <>

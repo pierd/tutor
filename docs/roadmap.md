@@ -53,6 +53,10 @@ Product vision (from the owner's notes): two pillars —
 - Collapsible units in the left panel; a unit page practises everything in
   the unit (all modes, readings and sentences kept per unit). See
   architecture.md.
+- Sharing units: the owner shares a unit by email as viewer or editor; each
+  member keeps their own progress (synced copies of the unit's items and
+  cards), and readings/sentences generated in the unit are visible to all,
+  marked "yours" / "by …". See architecture.md.
 - Google sign-in (as in FOMO): links to an existing password account with
   the same verified email; emails stored lowercase. See architecture.md.
 
@@ -95,6 +99,11 @@ Product vision (from the owner's notes): two pillars —
   gloss/notes/details and a lesson's study notes.
 - Units' learner-written definition of done and closing a unit have a schema
   but no UI yet.
+- Sharing: the recipient isn't notified (a share waiting for them to pick a
+  profile only shows in their matching profiles); a
+  member's own sentence answers stay private, so others see only prompts and
+  model answers. Owner and editor changes reach members through a scheduled
+  sync (a moment later), which scans up to 5000 cards per profile.
 - A proposeLesson call takes ~25 s (the model writes all cards in the tool
   call); the chat shows "Preparing a proposal…" meanwhile.
 

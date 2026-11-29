@@ -62,7 +62,7 @@ const tools: Tool<ToolCtx>[] = [
     name: "get_curriculum",
     title: "Get curriculum",
     description:
-      "A profile's goal, its units and lessons (with ids), item counts, and the rules for writing lesson content. Read this before creating anything.",
+      "A profile's goal, its units and lessons (with ids), item counts, and the rules for writing lesson content. Read this before creating anything. Units can be shared between learners: `role` is \"owner\", or \"editor\"/\"viewer\" for a unit someone else (ownerName) shared. Viewers can't change a unit; content an editor adds or edits goes to the owner's unit and reaches every member, each with their own progress.",
     input: z.object({ profileId }),
     annotations: READ,
     run: async ({ ctx, userId }: ToolCtx, args) => {

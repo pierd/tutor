@@ -41,6 +41,7 @@ import type * as seeds_frEs from "../seeds/frEs.js";
 import type * as seeds_types from "../seeds/types.js";
 import type * as seeds_validators from "../seeds/validators.js";
 import type * as settings from "../settings.js";
+import type * as sharing from "../sharing.js";
 import type * as study from "../study.js";
 import type * as translation from "../translation.js";
 import type * as units from "../units.js";
@@ -87,6 +88,7 @@ declare const fullApi: ApiFromModules<{
   "seeds/types": typeof seeds_types;
   "seeds/validators": typeof seeds_validators;
   settings: typeof settings;
+  sharing: typeof sharing;
   study: typeof study;
   translation: typeof translation;
   units: typeof units;

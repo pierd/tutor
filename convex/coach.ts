@@ -11,10 +11,12 @@ import { COACH_MODEL } from "./ai/models";
 import { buildLessonContent, cardSchema, cleanContent, contentRules, itemSchema } from "./ai/lessonContent";
 import { guideSchema, itemDetailsSchema } from "./ai/studyAi";
 import { languageLabel } from "./ai/translationAi";
-import { requireItem, requireProfile } from "./lib/auth";
+import { requireItem, requireProfile, requireUserId } from "./lib/auth";
 import { lessonOutlineValidator, seedCardValidator, seedItemValidator } from "./seeds/validators";
 import { coachFocusValidator, itemDetailsValidator, lessonGuideValidator } from "./schema";
-import { addLessonContent, createUnit, lessonItemIds, nextLessonOrder } from "./units";
+import { addLessonContent, createUnit, nextLessonOrder } from "./units";
+import { canEdit, lessonItemIds, lessonRole, unitRole, userUnitAccess } from "./lib/scope";
+import { editItem } from "./sharing";
 import { captureAiGeneration, captureAiToolSpan, createAiContext } from "./lib/posthogAi";
 import { startLessonStudy } from "./study";
 
@@ -60,7 +62,7 @@ async function focusTitle(ctx: QueryCtx, profileId: Id<"profiles">, focus: typeo
     return item.text;
   }
   const lesson = await ctx.db.get("lessons", focus.lessonId);
-  if (lesson === null || lesson.profileId !== profileId) throw new Error("Lesson not found");
+  if (lesson === null || (await lessonRole(ctx, lesson, profileId)) === null) throw new Error("Lesson not found");
   return lesson.title;
 }
 
@@ -126,10 +128,19 @@ export const context = internalQuery({
   handler: async (ctx, { profileId, threadId }) => {
     const profile = await ctx.db.get("profiles", profileId);
     if (profile === null) throw new Error("Profile not found");
-    const units = await ctx.db
+    const own = await ctx.db
       .query("units")
       .withIndex("by_profileId_and_order", (q) => q.eq("profileId", profileId))
       .take(100);
+    // Units shared with the learner as an editor can take new lessons too.
+    const shares = await ctx.db
+      .query("unitShares")
+      .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
+      .take(100);
+    const shared = (
+      await Promise.all(shares.filter((s) => s.role === "editor").map((s) => ctx.db.get("units", s.unitId)))
+    ).filter((u): u is Doc<"units"> => u !== null);
+    const units = [...own, ...shared];
     const curriculum = [];
     for (const unit of units) {
       const lessons = await ctx.db
@@ -173,8 +184,13 @@ async function focusContent(ctx: QueryCtx, profileId: Id<"profiles">, threadId: 
     return `the item ${JSON.stringify({ kind, key, text, gloss, notes, details })}`;
   }
   const lesson = await ctx.db.get("lessons", focus.lessonId);
-  if (lesson === null || lesson.profileId !== profileId) return null;
-  return `the study notes of lesson "${lesson.title}" (lessonId ${lesson._id}): ${JSON.stringify(lesson.guide ?? null)}`;
+  const role = lesson && (await lessonRole(ctx, lesson, profileId));
+  if (!lesson || role === null) return null;
+  const viewOnly =
+    role === "viewer"
+      ? " The lesson is in a unit someone shared with the learner as a viewer: answer questions, but don't propose notes fixes (they can't apply them)."
+      : "";
+  return `the study notes of lesson "${lesson.title}" (lessonId ${lesson._id}): ${JSON.stringify(lesson.guide ?? null)}${viewOnly}`;
 }
 
 function instructions(c: {
@@ -452,7 +468,7 @@ async function applyFix(
   if (p.kind === "itemFix") {
     const item = await ctx.db.get("items", p.itemId);
     if (item === null || item.profileId !== profileId) throw new Error("Item not found");
-    await ctx.db.patch("items", p.itemId, {
+    await editItem(ctx, item, {
       ...(p.gloss !== undefined && { gloss: p.gloss }),
       ...(p.notes !== undefined && { notes: p.notes }),
       ...(p.details !== undefined && { details: p.details, detailsStatus: undefined }),
@@ -460,31 +476,37 @@ async function applyFix(
     return;
   }
   const lesson = await ctx.db.get("lessons", p.lessonId);
-  if (lesson === null || lesson.profileId !== profileId) throw new Error("Lesson not found");
+  if (lesson === null || !canEdit(await lessonRole(ctx, lesson, profileId))) {
+    throw new Error("Only the unit's owner and editors can change its notes");
+  }
   await ctx.db.patch("lessons", p.lessonId, { guide: p.guide });
 }
 
-// Creates a lesson with its content. Without a usable `unitId` it goes into a
-// new unit. Shared with the MCP server, like the helpers below.
+// Creates a lesson with its content. Without a usable `unitId` (one the
+// profile owns or edits) it goes into a new unit. In a shared unit the lesson
+// and its content belong to the unit's owner. Shared with the MCP server,
+// like the helpers below.
 export async function createLesson(
   ctx: MutationCtx,
   profileId: Id<"profiles">,
   p: Pick<Extract<ProposalInput, { kind: "lesson" }>, "unitId" | "unitTitle" | "title" | "description" | "items" | "cards">,
 ) {
   let unitId = p.unitId;
+  let ownerId = profileId;
   if (unitId) {
     const unit = await ctx.db.get("units", unitId);
-    if (unit === null || unit.profileId !== profileId) unitId = undefined;
+    if (unit === null || !canEdit(await unitRole(ctx, unit, profileId))) unitId = undefined;
+    else ownerId = unit.profileId;
   }
   unitId ??= await createUnit(ctx, profileId, { title: p.unitTitle ?? p.title });
   const lessonId = await ctx.db.insert("lessons", {
-    profileId,
+    profileId: ownerId,
     unitId,
     title: p.title,
     description: p.description,
     order: await nextLessonOrder(ctx, unitId),
   });
-  await addLessonContent(ctx, profileId, lessonId, p);
+  await addLessonContent(ctx, ownerId, lessonId, p);
   return { unitId, lessonId };
 }
 
@@ -514,7 +536,7 @@ export async function createUnitFromOutline(
 
 // Retries a failed build; returns whether it was started.
 export async function retryBuild(ctx: MutationCtx, lesson: Doc<"lessons">) {
-  if (lesson.status !== "failed" || (await lessonItemIds(ctx, lesson._id)).length > 0) return false;
+  if (lesson.status !== "failed" || (await lessonItemIds(ctx, lesson._id, lesson.profileId)).length > 0) return false;
   await ctx.db.patch("lessons", lesson._id, { status: "building", error: undefined });
   await ctx.scheduler.runAfter(0, internal.coach.buildLesson, { lessonId: lesson._id });
   return true;
@@ -631,7 +653,10 @@ export const rebuildLesson = mutation({
   handler: async (ctx, { lessonId }) => {
     const lesson = await ctx.db.get("lessons", lessonId);
     if (lesson === null) throw new Error("Lesson not found");
-    await requireProfile(ctx, lesson.profileId);
+    const userId = await requireUserId(ctx);
+    const unit = await ctx.db.get("units", lesson.unitId);
+    const access = unit && (await userUnitAccess(ctx, userId, unit));
+    if (!canEdit(access?.role ?? null)) throw new Error("Lesson not found");
     await retryBuild(ctx, lesson);
     return null;
   },

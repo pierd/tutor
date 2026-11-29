@@ -342,5 +342,50 @@
     "revokeConfirm": "Unieważnić „{{name}}”? Asystenci, którzy go używają, stracą dostęp.",
     "copy": "Kopiuj",
     "createFailed": "Nie udało się utworzyć tokenu. Możesz mieć najwyżej 20; unieważnij nieużywane i spróbuj ponownie."
+  },
+  "sharing": {
+    "title": "Udostępnij „{{title}}”",
+    "close": "Zamknij",
+    "explain": "Każdy ma własne postępy. Teksty i zdania wygenerowane przez kogokolwiek w tej jednostce widzą wszyscy.",
+    "email": "E-mail",
+    "emailPlaceholder": "E-mail konta w Tutorze",
+    "roleLabel": "Rola",
+    "roleFor": "Rola: {{name}}",
+    "share": "Udostępnij",
+    "roles": "Czytelnik ćwiczy oraz generuje teksty i zdania. Edytor może też zmieniać lekcje, ich słowa i fiszki.",
+    "role": {
+      "viewer": "Czytelnik",
+      "editor": "Edytor"
+    },
+    "roleHelp": {
+      "viewer": "Możesz ćwiczyć wszystko w tej jednostce i generować teksty i zdania, ale nie możesz zmieniać jej lekcji.",
+      "editor": "Możesz też zmieniać jej lekcje, słowa i fiszki; twoje zmiany trafiają do wszystkich."
+    },
+    "notShared": "Jeszcze nikomu nie udostępniono.",
+    "pending": {
+      "noProfile": "Pojawi się, gdy ta osoba będzie miała profil z tą parą języków",
+      "choosing": "Czeka, aż ta osoba wybierze jeden ze swoich profili"
+    },
+    "remove": "Przestań udostępniać: {{name}}",
+    "sharedBy": "Udostępnione przez {{name}}",
+    "sharedWith_one": "Udostępniono {{count}} osobie",
+    "sharedWith_few": "Udostępniono {{count}} osobom",
+    "sharedWith_many": "Udostępniono {{count}} osobom",
+    "sharedWith_other": "Udostępniono {{count}} osobom",
+    "options": "Opcje udostępniania",
+    "leave": "Opuść tę jednostkę",
+    "leaveConfirm": "Opuścić tę jednostkę? Twoje postępy w jej słowach zostaną w twoim profilu.",
+    "yours": "Twoje",
+    "by": "autor: {{name}}",
+    "error": {
+      "noSuchUser": "Nie ma użytkownika Tutora z tym adresem.",
+      "ownUnit": "To ty: ta jednostka już należy do ciebie.",
+      "other": "Nie udało się udostępnić. Spróbuj ponownie."
+    },
+    "pendingPrompt": "{{name}} udostępnia ci „{{title}}”. Dodaj do:",
+    "pickProfile": "Profil",
+    "add": "Dodaj",
+    "inProfile": "Widoczna w profilu",
+    "moveHint": "Po przeniesieniu postępy w jej słowach zostają w poprzednim profilu."
   }
 }

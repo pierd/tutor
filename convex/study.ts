@@ -4,10 +4,11 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { itemDetailsValidator, lessonGuideValidator } from "./schema";
-import { requireItem, requireProfile } from "./lib/auth";
+import { requireItem, requireUserId } from "./lib/auth";
+import { lessonItemIds, userUnitAccess } from "./lib/scope";
+import { scheduleSyncForItems } from "./sharing";
 import { createAiContext, type AiContext } from "./lib/posthogAi";
 import { writeItemDetails, writeLessonGuide } from "./ai/studyAi";
-import { lessonItemIds } from "./units";
 
 // Study material the coach writes in the background: details on items and
 // read-through notes for lessons. New lessons get it when they're created;
@@ -21,9 +22,12 @@ const normalize = (key: string) => key.normalize("NFC").trim().toLowerCase();
 // Marks the lesson and (up to a run's worth of) its items without details as
 // being written, then writes them in the background.
 export async function startLessonStudy(ctx: MutationCtx, lessonId: Id<"lessons">) {
+  const lesson = await ctx.db.get("lessons", lessonId);
+  if (lesson === null) return;
   await ctx.db.patch("lessons", lessonId, { guideStatus: "writing" });
   let queued = 0;
-  for (const itemId of await lessonItemIds(ctx, lessonId)) {
+  // The owner's items: members of a shared unit get the details by sync.
+  for (const itemId of await lessonItemIds(ctx, lessonId, lesson.profileId)) {
     if (queued === MAX_ITEMS_PER_RUN) break;
     const item = await ctx.db.get("items", itemId);
     if (item && !item.details) {
@@ -49,12 +53,15 @@ export async function requestItemStudy(ctx: MutationCtx, item: Doc<"items">) {
   return true;
 }
 
+// Any member of a shared unit may ask for missing material; it's generated
+// content everyone sees.
 export const fillLesson = mutation({
   args: { lessonId: v.id("lessons") },
   handler: async (ctx, { lessonId }) => {
+    const userId = await requireUserId(ctx);
     const lesson = await ctx.db.get("lessons", lessonId);
-    if (lesson === null) throw new Error("Lesson not found");
-    await requireProfile(ctx, lesson.profileId);
+    const unit = lesson && (await ctx.db.get("units", lesson.unitId));
+    if (!lesson || !unit || (await userUnitAccess(ctx, userId, unit)) === null) throw new Error("Lesson not found");
     await requestLessonStudy(ctx, lesson);
     return null;
   },
@@ -78,7 +85,8 @@ export const lessonContext = internalQuery({
     const profile = await ctx.db.get("profiles", lesson.profileId);
     const unit = await ctx.db.get("units", lesson.unitId);
     if (profile === null || unit === null) return null;
-    const items = (await Promise.all((await lessonItemIds(ctx, lessonId)).map((id) => ctx.db.get("items", id)))).filter(
+    const ids = await lessonItemIds(ctx, lessonId, lesson.profileId);
+    const items = (await Promise.all(ids.map((id) => ctx.db.get("items", id)))).filter(
       (item): item is Doc<"items"> => item !== null,
     );
     return { lesson, profile, unitTitle: unit.title, items };
@@ -192,6 +200,7 @@ export const saveDetails = internalMutation({
       if (item?.detailsStatus !== "writing") continue;
       await ctx.db.patch("items", itemId, { details, detailsStatus: undefined });
     }
+    await scheduleSyncForItems(ctx, entries.map((e) => e.itemId));
     return null;
   },
 });

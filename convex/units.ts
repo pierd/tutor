@@ -5,7 +5,8 @@ import { v } from "convex/values";
 import { requireProfile, requireUserId } from "./lib/auth";
 import { strength } from "./lib/srs";
 import { upsertItem } from "./items";
-import { lessonItemIds, MAX_LESSONS_PER_UNIT } from "./lib/scope";
+import { displayName, lessonItemIds, MAX_LESSONS_PER_UNIT, unitShares, userUnitAccess } from "./lib/scope";
+import { scheduleSync } from "./sharing";
 import { FR_ES } from "./seeds/frEs";
 import type { SeedLesson, StarterUnit } from "./seeds/types";
 
@@ -37,7 +38,9 @@ export async function insertCard(
 }
 
 // Adds items and cards to a lesson. Items and cards that already exist in the
-// profile are reused, so content can overlap between lessons.
+// profile are reused, so content can overlap between lessons. `profileId` is
+// the lesson's own (the unit owner's, also when an editor adds content);
+// members of a shared unit get copies through the sync.
 export async function addLessonContent(
   ctx: MutationCtx,
   profileId: Id<"profiles">,
@@ -69,6 +72,8 @@ export async function addLessonContent(
       accepted: card.accepted,
     });
   }
+  const lesson = await ctx.db.get("lessons", lessonId);
+  if (lesson) await scheduleSync(ctx, lesson.unitId);
 }
 
 export async function nextLessonOrder(ctx: QueryCtx, unitId: Id<"units">) {
@@ -169,6 +174,13 @@ export const addStarterUnit = mutation({
 
 type Progress = { items: number; strength: number; due: number };
 
+// Absent = not shared. The owner sees how many members; a member sees their
+// role and the owner.
+type Sharing =
+  | { role: "owner"; members: number }
+  | { role: "viewer" | "editor"; ownerName: string }
+  | null;
+
 function summarize(items: Doc<"items">[], now: number): Progress {
   const active = items.filter((item) => !item.suspended);
   return {
@@ -180,7 +192,8 @@ function summarize(items: Doc<"items">[], now: number): Progress {
 
 
 // Units with their lessons, each with aggregated item progress. A unit's
-// progress covers the distinct items of all its lessons.
+// progress covers the distinct items of all its lessons. The profile's own
+// units come first, then units shared with it; `sharing` says which.
 export const tree = query({
   args: { profileId: v.id("profiles"), now: v.number() },
   handler: async (ctx, { profileId, now }) => {
@@ -190,12 +203,28 @@ export const tree = query({
       .withIndex("by_profileId_and_kind_and_key", (q) => q.eq("profileId", profileId))
       .take(MAX_ITEMS_PER_PROFILE);
     const byId = new Map(allItems.map((item) => [item._id, item]));
-    const units = await ctx.db
+    const own = await ctx.db
       .query("units")
       .withIndex("by_profileId_and_order", (q) => q.eq("profileId", profileId))
       .take(MAX_UNITS);
+    const sharedWithMe = await ctx.db
+      .query("unitShares")
+      .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
+      .take(MAX_UNITS);
+    const units: { unit: Doc<"units">; sharing: Sharing }[] = [];
+    for (const unit of own) {
+      const shares = (await unitShares(ctx, unit._id)).length;
+      units.push({ unit, sharing: shares > 0 ? { role: "owner", members: shares } : null });
+    }
+    for (const share of sharedWithMe) {
+      const unit = await ctx.db.get("units", share.unitId);
+      if (unit === null) continue;
+      const owner = await ctx.db.get("profiles", unit.profileId);
+      const ownerName = displayName(owner && (await ctx.db.get("users", owner.userId)));
+      units.push({ unit, sharing: { role: share.role, ownerName } });
+    }
     const result = [];
-    for (const unit of units) {
+    for (const { unit, sharing } of units) {
       const lessons = await ctx.db
         .query("lessons")
         .withIndex("by_unitId_and_order", (q) => q.eq("unitId", unit._id))
@@ -203,7 +232,7 @@ export const tree = query({
       const unitItems = new Map<Id<"items">, Doc<"items">>();
       const lessonRows = [];
       for (const lesson of lessons) {
-        const items = (await lessonItemIds(ctx, lesson._id)).flatMap((id) => {
+        const items = (await lessonItemIds(ctx, lesson._id, profileId)).flatMap((id) => {
           const item = byId.get(id);
           return item ? [item] : [];
         });
@@ -224,6 +253,7 @@ export const tree = query({
         closedAt: unit.closedAt,
         progress: summarize([...unitItems.values()], now),
         lessons: lessonRows,
+        sharing,
       });
     }
     return { everything: summarize(allItems, now), units: result };
@@ -231,18 +261,20 @@ export const tree = query({
 });
 
 // Takes a plain string because the id may come from a URL: a malformed id, a
-// deleted lesson or another user's lesson all return null instead of throwing.
+// deleted lesson or a lesson the user can't see all return null instead of
+// throwing. `access.profileId` is the user's profile the lesson is in (the
+// owner's, or where it was shared to); `access.role` what they may do.
 export const getLesson = query({
   args: { lessonId: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const lessonId = ctx.db.normalizeId("lessons", args.lessonId);
     const lesson = lessonId && (await ctx.db.get("lessons", lessonId));
-    if (!lesson) return null;
-    const profile = await ctx.db.get("profiles", lesson.profileId);
-    if (profile?.userId !== userId) return null;
-    const unit = await ctx.db.get("units", lesson.unitId);
-    return { ...lesson, unitTitle: unit?.title ?? "" };
+    const unit = lesson && (await ctx.db.get("units", lesson.unitId));
+    if (!lesson || !unit) return null;
+    const access = await userUnitAccess(ctx, userId, unit);
+    if (access === null) return null;
+    return { ...lesson, unitTitle: unit.title, access };
   },
 });
 
@@ -254,8 +286,8 @@ export const getUnit = query({
     const unitId = ctx.db.normalizeId("units", args.unitId);
     const unit = unitId && (await ctx.db.get("units", unitId));
     if (!unit) return null;
-    const profile = await ctx.db.get("profiles", unit.profileId);
-    if (profile?.userId !== userId) return null;
-    return unit;
+    const access = await userUnitAccess(ctx, userId, unit);
+    if (access === null) return null;
+    return { ...unit, access };
   },
 });

@@ -19,14 +19,16 @@ separate progress.
 |---|---|
 | `profiles` | Language pair + goal. `baseLang` is also the language AI explanations/feedback should use. |
 | `userSettings` | Per user: `activeProfileId`, `uiLocale`. |
-| `units` / `lessons` | Curriculum per profile: ordered units containing ordered lessons. A unit has the learner's own `definitionOfDone` and is only closed by them. |
-| `lessonItems` | Many-to-many lesson ↔ item. Progress lives on items, so an item practised anywhere counts in every lesson containing it. Lesson progress = mean item strength + due count; unit = over the distinct items of its lessons (`units.tree`). The virtual **Everything** lesson covers all items; a **unit page** practises the distinct items of all its lessons. Practice functions take an optional `lessonId` or `unitId` (the "scope"; neither = Everything), resolved by `scopeItemIds` in `convex/lib/scope.ts`, which also checks the lesson/unit belongs to the profile. |
-| `cards` | Ready-made practice material for cheap modes: `meaning` (base-language gloss → target word) or `form` (prompt with `___` gap + `cue`, e.g. conjugation). Answering credits every item in `itemIds`. Created once (seed or AI lesson builder), then free to practise. |
-| `readings` | Reading comprehension text per lesson or unit (`lessonId` / `unitId`; neither = Everything): title, text, `glossary` (every word form → gloss, optional `itemKey`), questions (true/false or choice, `itemKeys`), cached read-aloud audio, `lastScore` + `lastAnswers`, optional `illustrations` (scene prompt per paragraph + image). All texts are kept as history (`reading.history`, `reading.get`). |
+| `units` / `lessons` | Curriculum per profile: ordered units containing ordered lessons. A unit has the learner's own `definitionOfDone` and is only closed by them. A lesson's `profileId` is always its unit owner's, also for lessons an editor added to a shared unit. |
+| `unitShares` | A unit shared by its owner with another user as `viewer` or `editor`; `profileId` = the recipient's profile it appears in (same language pair), absent while they have none or haven't picked one. See "Sharing units" below. |
+| `lessonItems` | Many-to-many lesson ↔ item, **per profile**: a shared lesson has the owner's links plus each member's links to their own copies (always read with `lessonItemIds(ctx, lessonId, profileId)`). Progress lives on items, so an item practised anywhere counts in every lesson containing it. Lesson progress = mean item strength + due count; unit = over the distinct items of its lessons (`units.tree`). The virtual **Everything** lesson covers all items; a **unit page** practises the distinct items of all its lessons. Practice functions take an optional `lessonId` or `unitId` (the "scope"; neither = Everything), resolved by `scopeItemIds` in `convex/lib/scope.ts`, which also checks the profile has access to the lesson/unit (owner or member). |
+| `cards` | Ready-made practice material for cheap modes: `meaning` (base-language gloss → target word) or `form` (prompt with `___` gap + `cue`, e.g. conjugation). Answering credits every item in `itemIds`. Created once (seed or AI lesson builder), then free to practise. `sourceCardId`: a member's synced copy of a shared unit's card. |
+| `readings` | Reading comprehension text per lesson or unit (`lessonId` / `unitId`; neither = Everything): title, text, `glossary` (every word form → gloss, optional `itemKey`), questions (true/false or choice, `itemKeys`), cached read-aloud audio, `lastScore` + `lastAnswers`, optional `illustrations` (scene prompt per paragraph + image). All texts are kept as history (`reading.history`, `reading.get`). In a shared lesson/unit every member sees every member's texts. |
+| `readingResults` | A member's own score and answers for a text another member of a shared unit generated (the author's stay on the reading). |
 | `coachThreads` | One row per coach conversation (`@convex-dev/agent` thread): `title`, optional `focus` (the item or lesson notes it's about). |
 | `proposals` | Lessons (full items + cards) or unit outlines the coach proposed in chat; `pending → accepted/dismissed`. Content is created only on accept. |
 | `ttsCache` | Rendered pronunciations keyed by `model|voice|text`. |
-| `items` | A unit of knowledge: `kind` = `lemma` (base word form; inflected forms are evidence on it), `chunk` (set phrase), `grammar` (point from a fixed per-language list — map onto existing keys, don't invent duplicates), `glyph` (letters/kana). Holds spaced-repetition state. Unique per profile on `(kind, key)`; keys are normalized (NFC, lowercase, trimmed). Optional `details` (study material, see below). |
+| `items` | A unit of knowledge: `kind` = `lemma` (base word form; inflected forms are evidence on it), `chunk` (set phrase), `grammar` (point from a fixed per-language list — map onto existing keys, don't invent duplicates), `glyph` (letters/kana). Holds spaced-repetition state. Unique per profile on `(kind, key)`; keys are normalized (NFC, lowercase, trimmed). Optional `details` (study material, see below). `sourceItemId`: created as a member's copy of a shared unit's item; its content follows the source until the member edits it. |
 | `evidence` | Append-only log: item × outcome (`correct`, `incorrect`, `lookup`, `exposure`) × `source` (lesson type). **Every lesson type reports through `recordEvidence` in `convex/items.ts`.** |
 | `users` | Convex Auth's table plus `approvedAt`. Sign-up only puts a user on the **wishlist**; until an admin approves them (`convex/wishlist.ts`, "Wishlist" in the admin nav) they only see a waiting page. Admins always have access. New sign-ups email the owner (`convex/notifications.ts`, scheduled from `newUser` in `convex/lib/accounts.ts`). Sign-in: password or Google. `convex/lib/accounts.ts` replaces Convex Auth's `createOrUpdateUser` (so `afterUserCreatedOrUpdated` is **not** called; put new-user side effects in `newUser`). A Google sign-in with a Google-verified email joins the one existing user with that email; if that user's email was never verified (every password account), its password login and sessions are deleted. A password sign-up for a taken email is refused. Emails are stored and compared lowercase (`normalizeEmail`), including the password login key (older accounts were migrated in November 2026). Tests: `convex/accounts.test.ts`. |
 | `roles` | Admin role per user. Granted only from the CLI to an existing account: `npx convex run admin:grant '{"email":"…"}'` (`admin:revoke` to undo). |
@@ -208,12 +210,62 @@ Spaced repetition lives in `convex/lib/srs.ts` (small SM-2 variant, pure
 functions, swappable for FSRS). `lookup` is a soft fail, `exposure` doesn't
 reschedule.
 
+### Sharing units (`convex/sharing.ts`, `convex/lib/scope.ts`, `src/lessons/ShareUnit.tsx`)
+
+Only a unit's owner shares it, by email of an existing approved user, as a
+**viewer** (practises, generates readings and sentences, fills in missing
+study material) or an **editor** (also changes lessons, items and cards, via
+the coach or MCP). It goes into the recipient's profile with the same
+`baseLang` + `targetLang`: automatically when they have exactly one (also when
+they create it later, `attachPendingShares`); with several it waits until
+they pick one (`sharing.pendingForMe` shown as a prompt at the top of the nav
+in each matching profile, `sharing.place`). A member can move it to another
+matching profile from the sharing dialog (`place` again): lessons leave the
+old profile, its items and progress stay there. The owner sees each share as
+placed, `noProfile` or `choosing`.
+
+- Units, lessons and study notes are single rows owned by the owner's
+  profile. Items and cards hold progress, so each member has **copies in
+  their own profile**: `syncMember` / `syncProfile` maps each owner item to
+  the member's item with the same kind + key (an item they already had keeps
+  its progress; otherwise a copy with `sourceItemId`), keeps the member's
+  `lessonItems` rows equal to the owner's, and mirrors the owner's cards for
+  the unit's items (`sourceCardId`, updated in place; dropped when the source
+  is deleted; skipped if the member already had the same card).
+- **Anything that changes a shared unit's content must trigger a sync**:
+  `addLessonContent` does it for new content; otherwise call `scheduleSync(ctx,
+  unitId)` or `scheduleSyncForItems(ctx, itemIds)` (study details, item and card
+  edits, removing items, moving lessons, which also calls `unlinkMembers`).
+- **Edits by an editor go to the owner's rows**: new lessons in a shared unit
+  get the owner's `profileId` (`coach.createLesson`); item edits go through
+  `editItem` / `itemEditTarget` (a copy → its source if the learner may edit
+  it, else the copy, which then stops following the source); card edits
+  through `cardEditTarget` (viewers can't change shared cards).
+- Access: `unitRole(ctx, unit, profileId)` / `userUnitAccess(ctx, userId, unit)`
+  return `owner` / `editor` / `viewer` / null; `canEdit` for changes.
+  `units.getLesson` / `getUnit` return `access` (the user's profile for it and
+  their role). MCP tools use the same rules (`ownUnit` / `ownLesson` with
+  `"view"` or `"edit"`).
+- Generated content: readings and answered sentences in a shared lesson or
+  unit are listed for all members (`scopeContentProfiles`), with `mine` and
+  `authorName`; others' sentences show prompt + model answer only (not their
+  attempts). Reading answers to someone else's text go to `readingResults`
+  and evidence to the reader's own items (`reading.submit` takes `profileId`).
+- UI: a people icon next to shared units in the nav (owner: member count;
+  member: Viewer/Editor badge) opens the sharing dialog; the unit page has a
+  Share button. Leaving or being removed deletes the member's lesson links;
+  their items and progress stay.
+- Tests: `convex/sharing.test.ts`.
+
 ## Backend conventions
 
 - Read `convex/_generated/ai/guidelines.md` before writing Convex code.
 - Auth: `requireUserId` / `requireProfile` / `requireItem` in
   `convex/lib/auth.ts`. Never accept a user id as an argument; every public
   function that takes a `profileId` or `itemId` must go through these.
+  Lessons and units can be shared, so check them with `scopeItemIds` /
+  `unitRole` / `userUnitAccess` from `convex/lib/scope.ts`, never by comparing
+  `lesson.profileId` with the caller's profile.
 - Wishlist gate: `requireUserId` (and so `requireProfile`/`requireItem`)
   rejects users who aren't approved yet. Public actions must start with
   `requireUserIdInAction` instead of a bare `getAuthUserId`, or wishlisted

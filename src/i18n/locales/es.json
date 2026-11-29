@@ -335,5 +335,49 @@
     "revokeConfirm": "¿Revocar «{{name}}»? Los asistentes que lo usen perderán el acceso.",
     "copy": "Copiar",
     "createFailed": "No se pudo crear el token. Puedes tener hasta 20; revoca los que no uses e inténtalo de nuevo."
+  },
+  "sharing": {
+    "title": "Compartir «{{title}}»",
+    "close": "Cerrar",
+    "explain": "Cada persona mantiene su propio progreso. Las lecturas y frases que cualquiera genere en esta unidad son visibles para todos.",
+    "email": "Correo",
+    "emailPlaceholder": "Correo de su cuenta de Tutor",
+    "roleLabel": "Rol",
+    "roleFor": "Rol de {{name}}",
+    "share": "Compartir",
+    "roles": "Quien ve puede practicar y generar lecturas y frases. Quien edita también puede cambiar las lecciones, sus palabras y tarjetas.",
+    "role": {
+      "viewer": "Lector",
+      "editor": "Editor"
+    },
+    "roleHelp": {
+      "viewer": "Puedes practicar todo su contenido y generar lecturas y frases, pero no cambiar sus lecciones.",
+      "editor": "También puedes cambiar sus lecciones, palabras y tarjetas; tus cambios llegan a todos."
+    },
+    "notShared": "Aún no la has compartido con nadie.",
+    "pending": {
+      "noProfile": "Aparecerá cuando tenga un perfil con este par de idiomas",
+      "choosing": "Esperando a que elija uno de sus perfiles"
+    },
+    "remove": "Dejar de compartir con {{name}}",
+    "sharedBy": "Compartida por {{name}}",
+    "sharedWith_one": "Compartida con {{count}} persona",
+    "sharedWith_many": "Compartida con {{count}} personas",
+    "sharedWith_other": "Compartida con {{count}} personas",
+    "options": "Opciones para compartir",
+    "leave": "Salir de esta unidad",
+    "leaveConfirm": "¿Salir de esta unidad? Tu progreso en sus palabras se queda en tu perfil.",
+    "yours": "Tuya",
+    "by": "de {{name}}",
+    "error": {
+      "noSuchUser": "No hay ningún usuario de Tutor con ese correo.",
+      "ownUnit": "Eres tú: esta unidad ya es tuya.",
+      "other": "No se pudo compartir. Inténtalo de nuevo."
+    },
+    "pendingPrompt": "{{name}} ha compartido «{{title}}» contigo. Añádela a:",
+    "pickProfile": "Perfil",
+    "add": "Añadir",
+    "inProfile": "Se muestra en el perfil",
+    "moveHint": "Al moverla, tu progreso en sus palabras se queda en el perfil anterior."
   }
 }
