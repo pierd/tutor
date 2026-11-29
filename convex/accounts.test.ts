@@ -149,32 +149,4 @@ describe("email case", () => {
     const roles = await t.run((ctx) => ctx.db.query("roles").collect());
     expect(roles.map((r) => r.userId)).toEqual([userId]);
   });
-
-  it("lowercases existing accounts once, leaving clashes alone", async () => {
-    const t = convexTest(schema, modules);
-    const ids = await t.run(async (ctx) => {
-      const make = async (email: string) => {
-        const userId = await ctx.db.insert("users", { email });
-        await ctx.db.insert("authAccounts", { userId, provider: "password", providerAccountId: email, secret: "x" });
-        return userId;
-      };
-      return {
-        mixed: await make("Kuba@Example.com"),
-        lower: await make("ola@example.com"),
-        clashA: await make("Same@example.com"),
-        clashB: await make("same@example.com"),
-      };
-    });
-    const result = await t.mutation(internal.migrations.lowercaseEmails, {});
-    expect(result).toMatchObject({ changed: 1, skipped: [ids.clashA], done: true });
-    const state = await t.run(async (ctx) => ({
-      users: await ctx.db.query("users").collect(),
-      logins: await ctx.db.query("authAccounts").collect(),
-    }));
-    const emailOf = (id: Id<"users">) => state.users.find((u) => u._id === id)?.email;
-    const loginOf = (id: Id<"users">) => state.logins.find((a) => a.userId === id)?.providerAccountId;
-    expect([emailOf(ids.mixed), loginOf(ids.mixed)]).toEqual(["kuba@example.com", "kuba@example.com"]);
-    expect([emailOf(ids.clashA), loginOf(ids.clashA)]).toEqual(["Same@example.com", "Same@example.com"]);
-    expect(emailOf(ids.lower)).toBe("ola@example.com");
-  });
 });

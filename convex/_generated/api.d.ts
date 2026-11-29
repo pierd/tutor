@@ -31,7 +31,6 @@ import type * as lib_text from "../lib/text.js";
 import type * as lib_voices from "../lib/voices.js";
 import type * as mcp from "../mcp.js";
 import type * as mcpData from "../mcpData.js";
-import type * as migrations from "../migrations.js";
 import type * as notifications from "../notifications.js";
 import type * as practice from "../practice.js";
 import type * as profiles from "../profiles.js";
@@ -77,7 +76,6 @@ declare const fullApi: ApiFromModules<{
   "lib/voices": typeof lib_voices;
   mcp: typeof mcp;
   mcpData: typeof mcpData;
-  migrations: typeof migrations;
   notifications: typeof notifications;
   practice: typeof practice;
   profiles: typeof profiles;
