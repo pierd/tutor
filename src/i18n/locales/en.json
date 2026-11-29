@@ -11,7 +11,12 @@
     "signInInstead": "Already have an account? Sign in",
     "signUpInstead": "No account? Join the wishlist",
     "signOut": "Sign out",
-    "wishlistIntro": "Tutor is invite-only for now. Create an account to join the wishlist and we'll let you know when you're in."
+    "wishlistIntro": "Tutor is invite-only for now. Create an account to join the wishlist and we'll let you know when you're in.",
+    "signInFailed": "Couldn't sign in. Check your email and password, or continue with Google if that's how you signed in before.",
+    "signUpFailed": "Couldn't create the account. If you've signed up before, sign in instead, with your password or with Google.",
+    "google": "Continue with Google",
+    "or": "or",
+    "passwordHint": "At least 8 characters"
   },
   "locale": {
     "label": "Interface language"

@@ -11,7 +11,12 @@
     "signInInstead": "Masz już konto? Zaloguj się",
     "signUpInstead": "Nie masz konta? Dołącz do listy oczekujących",
     "signOut": "Wyloguj się",
-    "wishlistIntro": "Na razie Tutor działa tylko na zaproszenie. Załóż konto, żeby dołączyć do listy oczekujących — damy Ci znać, gdy przyznamy dostęp."
+    "wishlistIntro": "Na razie Tutor działa tylko na zaproszenie. Załóż konto, żeby dołączyć do listy oczekujących — damy Ci znać, gdy przyznamy dostęp.",
+    "signInFailed": "Nie udało się zalogować. Sprawdź e-mail i hasło albo zaloguj się przez Google.",
+    "signUpFailed": "Nie udało się założyć konta. Jeśli masz już konto, zaloguj się hasłem albo przez Google.",
+    "google": "Kontynuuj z Google",
+    "or": "lub",
+    "passwordHint": "Co najmniej 8 znaków"
   },
   "locale": {
     "label": "Język interfejsu"

@@ -3,6 +3,7 @@ import { internalMutation, internalQuery, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { isAdmin } from "./lib/auth";
+import { normalizeEmail } from "./lib/accounts";
 
 export const me = query({
   args: {},
@@ -21,7 +22,7 @@ export const checkAdmin = internalQuery({
 async function userByEmail(ctx: MutationCtx, email: string) {
   const user = await ctx.db
     .query("users")
-    .withIndex("email", (q) => q.eq("email", email.trim()))
+    .withIndex("email", (q) => q.eq("email", normalizeEmail(email)))
     .unique();
   if (user === null) throw new Error(`No account with email ${email}; sign up first`);
   return user;

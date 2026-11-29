@@ -11,7 +11,12 @@
     "signInInstead": "¿Ya tienes cuenta? Inicia sesión",
     "signUpInstead": "¿No tienes cuenta? Únete a la lista de espera",
     "signOut": "Cerrar sesión",
-    "wishlistIntro": "Por ahora Tutor es solo por invitación. Crea una cuenta para unirte a la lista de espera y te avisaremos cuando puedas entrar."
+    "wishlistIntro": "Por ahora Tutor es solo por invitación. Crea una cuenta para unirte a la lista de espera y te avisaremos cuando puedas entrar.",
+    "signInFailed": "No se pudo iniciar sesión. Revisa tu correo y contraseña, o continúa con Google si así entraste antes.",
+    "signUpFailed": "No se pudo crear la cuenta. Si ya te registraste, inicia sesión con tu contraseña o con Google.",
+    "google": "Continuar con Google",
+    "or": "o",
+    "passwordHint": "Al menos 8 caracteres"
   },
   "locale": {
     "label": "Idioma de la interfaz"

@@ -2,7 +2,7 @@
 
 Tutor is a language-learning app where **the learner drives and AI tools
 teach**. Stack: Vite + React 19 + Tailwind 4 frontend (`src/`), Convex backend
-(`convex/`), Convex Auth (password provider), Convex AI Gateway for LLM,
+(`convex/`), Convex Auth (password and Google providers), Convex AI Gateway for LLM,
 speech-to-text and text-to-speech (gateway needs a paid Convex plan; voice is
 alpha — see https://docs.convex.dev/ai-gateway/voice.md).
 
@@ -28,7 +28,7 @@ separate progress.
 | `ttsCache` | Rendered pronunciations keyed by `model|voice|text`. |
 | `items` | A unit of knowledge: `kind` = `lemma` (base word form; inflected forms are evidence on it), `chunk` (set phrase), `grammar` (point from a fixed per-language list — map onto existing keys, don't invent duplicates), `glyph` (letters/kana). Holds spaced-repetition state. Unique per profile on `(kind, key)`; keys are normalized (NFC, lowercase, trimmed). Optional `details` (study material, see below). |
 | `evidence` | Append-only log: item × outcome (`correct`, `incorrect`, `lookup`, `exposure`) × `source` (lesson type). **Every lesson type reports through `recordEvidence` in `convex/items.ts`.** |
-| `users` | Convex Auth's table plus `approvedAt`. Sign-up only puts a user on the **wishlist**; until an admin approves them (`convex/wishlist.ts`, "Wishlist" in the admin nav) they only see a waiting page. Admins always have access. New sign-ups email the owner (`convex/notifications.ts`, scheduled from the auth callback in `convex/auth.ts`). |
+| `users` | Convex Auth's table plus `approvedAt`. Sign-up only puts a user on the **wishlist**; until an admin approves them (`convex/wishlist.ts`, "Wishlist" in the admin nav) they only see a waiting page. Admins always have access. New sign-ups email the owner (`convex/notifications.ts`, scheduled from `newUser` in `convex/lib/accounts.ts`). Sign-in: password or Google. `convex/lib/accounts.ts` replaces Convex Auth's `createOrUpdateUser` (so `afterUserCreatedOrUpdated` is **not** called; put new-user side effects in `newUser`). A Google sign-in with a Google-verified email joins the one existing user with that email; if that user's email was never verified (every password account), its password login and sessions are deleted. A password sign-up for a taken email is refused. Emails are stored and compared lowercase (`normalizeEmail`), including the password login key; `migrations:lowercaseEmails` fixed older accounts. Tests: `convex/accounts.test.ts`. |
 | `roles` | Admin role per user. Granted only from the CLI to an existing account: `npx convex run admin:grant '{"email":"…"}'` (`admin:revoke` to undo). |
 | `recordings` | Learner audio in file storage, owned by a user; upload via `convex/recordings.ts`, actions check ownership with `recordings.getOwned`. |
 | `exercises` | Translation challenge queue: one generated sentence (`prompt` in base language, accepted `answers`, `itemIds`, pre-rendered TTS of the model answer). Status `generating → ready → answered` (or `skipped`/`failed`). One pending exercise per profile. |
@@ -298,7 +298,13 @@ different data (an id).
   `SITE_URL=https://tutor.lessismore.studio`, plus `POSTHOG_PROJECT_TOKEN` /
   `POSTHOG_HOST`, and `FORWARD_EMAIL_PASSWORD` (generated password of the
   forwardemail.net alias tutor@lessismore.studio) / `NOTIFY_EMAIL` (where
-  wishlist sign-up emails go; unset = no email). The workflow reads
+  wishlist sign-up emails go; unset = no email), and `AUTH_GOOGLE_ID` /
+  `AUTH_GOOGLE_SECRET` (dev and prod both need them). The OAuth client "Tutor"
+  lives in the shared Google Cloud project `less-is-more-studio` (one client
+  per studio app, accounts separate per app); redirect URIs
+  `https://tangible-armadillo-223.eu-west-1.convex.site/api/auth/callback/google`
+  and `https://optimistic-flamingo-906.convex.site/api/auth/callback/google`.
+  Privacy policy and terms: lessismore.studio/privacy and /terms. The workflow reads
   `VITE_POSTHOG_KEY` / `VITE_POSTHOG_HOST` from repo variables (`vars`).
 
 ## Languages and localization
