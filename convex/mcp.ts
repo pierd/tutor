@@ -28,6 +28,7 @@ const id = z.string().min(1);
 const profileId = id.optional().describe("From list_profiles. Defaults to the profile active in the app.");
 const lessonId = id.describe("Lesson id, from get_curriculum.");
 const unitId = id.describe("Unit id, from get_curriculum.");
+const position = z.number().int().min(1).max(1000).optional();
 const itemId = id.describe("Item id, from list_items or get_lesson.");
 const cardId = id.describe("Card id, from list_cards or get_item.");
 const title = z.string().trim().min(1).max(200);
@@ -291,13 +292,14 @@ const tools: Tool<ToolCtx>[] = [
     name: "update_lesson",
     title: "Update lesson",
     description:
-      "Change a lesson's title, description (\"\" clears it) or study notes, or move it to the end of another unit. guide replaces the old notes as a whole, so read them with get_lesson first.",
+      "Change a lesson's title, description (\"\" clears it) or study notes, move it to another unit (at the end unless position is given) or to another position in its unit. guide replaces the old notes as a whole, so read them with get_lesson first. Lesson order is the same for everyone in a shared unit.",
     input: z.object({
       lessonId,
       title: title.optional(),
       description: z.string().optional(),
       guide: guideSchema.optional(),
       unitId: unitId.optional(),
+      position: position.describe("New 1-based position within the unit (1 = first)."),
     }),
     annotations: EDIT,
     run: async ({ ctx, userId }: ToolCtx, args) => {
@@ -309,11 +311,12 @@ const tools: Tool<ToolCtx>[] = [
     name: "update_unit",
     title: "Update unit",
     description:
-      "Change a unit's title or description (\"\" clears it).",
+      "Change a unit's title or description (\"\" clears it), or move it to another position in the learner's list of units. Position is the learner's own arrangement, so it also works for units shared with them as a viewer.",
     input: z.object({
       unitId,
       title: title.optional(),
       description: z.string().optional(),
+      position: position.describe("New 1-based position in the profile's list of units (1 = first)."),
     }),
     annotations: EDIT,
     run: async ({ ctx, userId }: ToolCtx, args) => {

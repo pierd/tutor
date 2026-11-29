@@ -112,6 +112,9 @@ const schema = defineSchema({
     userId: v.id("users"),
     role: v.union(v.literal("viewer"), v.literal("editor")),
     profileId: v.optional(v.id("profiles")),
+    // Where the member placed it among their profile's units (same number
+    // space as their own `units.order`; convex/lib/order.ts). Absent = last.
+    order: v.optional(v.number()),
   })
     .index("by_unitId", ["unitId"])
     .index("by_userId", ["userId"])

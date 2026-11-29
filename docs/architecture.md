@@ -19,8 +19,8 @@ separate progress.
 |---|---|
 | `profiles` | Language pair + goal. `baseLang` is also the language AI explanations/feedback should use. |
 | `userSettings` | Per user: `activeProfileId`, `uiLocale`. |
-| `units` / `lessons` | Curriculum per profile: ordered units containing ordered lessons. A unit has the learner's own `definitionOfDone` and is only closed by them. A lesson's `profileId` is always its unit owner's, also for lessons an editor added to a shared unit. |
-| `unitShares` | A unit shared by its owner with another user as `viewer` or `editor`; `profileId` = the recipient's profile it appears in (same language pair), absent while they have none or haven't picked one. See "Sharing units" below. |
+| `units` / `lessons` | Curriculum per profile: ordered units containing ordered lessons (see "Ordering" below). A unit has the learner's own `definitionOfDone` and is only closed by them. A lesson's `profileId` is always its unit owner's, also for lessons an editor added to a shared unit. |
+| `unitShares` | A unit shared by its owner with another user as `viewer` or `editor`; `profileId` = the recipient's profile it appears in (same language pair), absent while they have none or haven't picked one. `order` = where the member placed it among their profile's units. See "Sharing units" below. |
 | `lessonItems` | Many-to-many lesson ↔ item, **per profile**: a shared lesson has the owner's links plus each member's links to their own copies (always read with `lessonItemIds(ctx, lessonId, profileId)`). Progress lives on items, so an item practised anywhere counts in every lesson containing it. Lesson progress = mean item strength + due count; unit = over the distinct items of its lessons (`units.tree`). The virtual **Everything** lesson covers all items; a **unit page** practises the distinct items of all its lessons. Practice functions take an optional `lessonId` or `unitId` (the "scope"; neither = Everything), resolved by `scopeItemIds` in `convex/lib/scope.ts`, which also checks the profile has access to the lesson/unit (owner or member). |
 | `cards` | Ready-made practice material for cheap modes: `meaning` (base-language gloss → target word) or `form` (prompt with `___` gap + `cue`, e.g. conjugation). Answering credits every item in `itemIds`. Created once (seed or AI lesson builder), then free to practise. `sourceCardId`: a member's synced copy of a shared unit's card. |
 | `readings` | Reading comprehension text per lesson or unit (`lessonId` / `unitId`; neither = Everything): title, text, `glossary` (every word form → gloss, optional `itemKey`), questions (true/false or choice, `itemKeys`), cached read-aloud audio, `lastScore` + `lastAnswers`, optional `illustrations` (scene prompt per paragraph + image). All texts are kept as history (`reading.history`, `reading.get`). In a shared lesson/unit every member sees every member's texts. |
@@ -169,7 +169,9 @@ access in `convex/mcpData.ts`.
 
 - It covers what the coach can do (lessons, unit outlines, item and notes
   fixes, study material) plus editing: add/update/delete cards, update items,
-  add to / remove from lessons, rename units and lessons, move lessons. No
+  add to / remove from lessons, rename units and lessons, move lessons
+  (to another unit and/or a `position`), reorder units (`update_unit`
+  `position`). No
   deleting of lessons, units or items, and it never touches progress.
 - Changes apply directly, not as `proposals`: the assistant is told to agree
   on them in its own conversation first. Creation shares the coach's helpers
@@ -264,6 +266,21 @@ placed, `noProfile` or `choosing`.
   their items and progress stay.
 - Tests: `convex/sharing.test.ts`.
 
+### Ordering (`convex/lib/order.ts`)
+
+- A profile's units are its own units and the units shared with it, in one
+  sequence: own units by `units.order`, shared ones by `unitShares.order` (the
+  member's placement), both in the same number space per profile.
+  `profileUnits` returns that sequence; the sidebar (`units.tree`), MCP
+  `get_curriculum` and the coach's context all use it. Shares placed before
+  ordering existed have no `order` and sort last; placing a share in a profile
+  puts it at the end.
+- Lesson order (`lessons.order`) belongs to the unit, so it's the same for
+  every member.
+- `units.moveUnit` (any member, in their own profile) and `units.moveLesson`
+  (owner and editors) take a 0-based target index and renumber the list 1..n;
+  MCP `update_unit` / `update_lesson` take a 1-based `position`.
+
 ## Backend conventions
 
 - Read `convex/_generated/ai/guidelines.md` before writing Convex code.
@@ -312,6 +329,12 @@ new tab.
   remembered per profile in `localStorage` (`tutor.collapsedUnits.<profileId>`);
   without a choice, closed units start collapsed. A collapsed unit still shows
   the lesson that's open and its due count.
+- Units and lessons are reordered by drag and drop in the left panel
+  (`src/lessons/Sortable.tsx`, @dnd-kit): a grip handle appears on hover
+  (always on touch screens) so the row itself still navigates; keyboard works
+  via the handle, with localized screen-reader announcements. Moves are
+  applied optimistically to the cached `units.tree`. Lessons of a unit shared
+  as a viewer, and of a collapsed unit, can't be dragged.
 - The coach panel is not in the URL (it overlays whatever page is open).
 - GitHub Pages has no SPA fallback, so `npm run build` copies `index.html` to
   `404.html`, which Pages serves for deep links. PostHog records a pageview

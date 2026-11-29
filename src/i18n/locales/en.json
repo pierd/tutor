@@ -32,7 +32,13 @@
     "agents": "AI agents",
     "wholeUnit": "Whole unit · all its lessons",
     "collapse": "Collapse unit",
-    "expand": "Expand unit"
+    "expand": "Expand unit",
+    "reorder": "Drag to reorder",
+    "dragInstructions": "To pick up an item, press space or enter. Move it with the arrow keys, press space or enter again to drop it, or escape to cancel.",
+    "dragStart": "Picked up {{title}}.",
+    "dragOver": "{{title}} is at position {{position}} of {{count}}.",
+    "dragEnd": "Dropped {{title}} at position {{position}} of {{count}}.",
+    "dragCancel": "Cancelled moving {{title}}."
   },
   "profile": {
     "setupTitle": "Create your first learning profile",

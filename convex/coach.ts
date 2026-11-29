@@ -18,6 +18,7 @@ import { addLessonContent, createUnit, nextLessonOrder } from "./units";
 import { canEdit, lessonItemIds, lessonRole, unitRole, userUnitAccess } from "./lib/scope";
 import { editItem } from "./sharing";
 import { captureAiGeneration, captureAiToolSpan, createAiContext } from "./lib/posthogAi";
+import { profileUnits } from "./lib/order";
 import { startLessonStudy } from "./study";
 
 // Coach chat: the learner and the coach shape lessons and units together.
@@ -128,19 +129,11 @@ export const context = internalQuery({
   handler: async (ctx, { profileId, threadId }) => {
     const profile = await ctx.db.get("profiles", profileId);
     if (profile === null) throw new Error("Profile not found");
-    const own = await ctx.db
-      .query("units")
-      .withIndex("by_profileId_and_order", (q) => q.eq("profileId", profileId))
-      .take(100);
-    // Units shared with the learner as an editor can take new lessons too.
-    const shares = await ctx.db
-      .query("unitShares")
-      .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
-      .take(100);
-    const shared = (
-      await Promise.all(shares.filter((s) => s.role === "editor").map((s) => ctx.db.get("units", s.unitId)))
-    ).filter((u): u is Doc<"units"> => u !== null);
-    const units = [...own, ...shared];
+    // Own units and units shared with the learner as an editor (they can take
+    // new lessons too), in the learner's order.
+    const units = (await profileUnits(ctx, profileId))
+      .filter(({ share }) => share === null || share.role === "editor")
+      .map(({ unit }) => unit);
     const curriculum = [];
     for (const unit of units) {
       const lessons = await ctx.db

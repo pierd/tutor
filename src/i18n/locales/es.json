@@ -33,7 +33,13 @@
     "agents": "Agentes de IA",
     "wholeUnit": "Unidad completa · todas sus lecciones",
     "collapse": "Contraer unidad",
-    "expand": "Expandir unidad"
+    "expand": "Expandir unidad",
+    "reorder": "Arrastra para reordenar",
+    "dragInstructions": "Para coger un elemento, pulsa espacio o intro. Muévelo con las flechas, vuelve a pulsar espacio o intro para soltarlo, o escape para cancelar.",
+    "dragStart": "Has cogido {{title}}.",
+    "dragOver": "{{title}} está en la posición {{position}} de {{count}}.",
+    "dragEnd": "Has soltado {{title}} en la posición {{position}} de {{count}}.",
+    "dragCancel": "Has cancelado el movimiento de {{title}}."
   },
   "profile": {
     "setupTitle": "Crea tu primer perfil de aprendizaje",

@@ -59,6 +59,9 @@ Product vision (from the owner's notes): two pillars —
   marked "yours" / "by …". See architecture.md.
 - Google sign-in (as in FOMO): links to an existing password account with
   the same verified email; emails stored lowercase. See architecture.md.
+- Reordering units and lessons by drag and drop in the left panel (members
+  arrange shared units in their own profile; lesson order is the unit's), and
+  over MCP with `position`. See architecture.md.
 
 ## Known gaps in step 2
 
@@ -71,7 +74,7 @@ Product vision (from the owner's notes): two pillars —
 
 3. **Reading from your own text**: paste a text (or a chapter of the book in
    the goal) instead of generating one; glossary + questions generated for it.
-4. **Curriculum editing + definition of done**: rename/reorder/delete lessons
+4. **Curriculum editing + definition of done**: rename/delete lessons
    and units, fix or add cards; unit "definition of done" written by the
    learner (coach may suggest) and learner-controlled closing. For "read this
    book": extract its vocabulary and show % of running words known per chapter
@@ -94,8 +97,8 @@ Product vision (from the owner's notes): two pillars —
 - Mistake patterns are recorded but not yet used to pick what to drill.
 
 - No editing of lessons/units/cards in the app after creation (rename,
-  reorder, delete, fix a card). Through MCP agents can do all but reorder
-  and delete lessons/units; the in-app coach can only propose new ones, or fix an item's
+  delete, fix a card); only reordering. Through MCP agents can do all but
+  delete lessons/units; the in-app coach can only propose new ones, or fix an item's
   gloss/notes/details and a lesson's study notes.
 - Units' learner-written definition of done and closing a unit have a schema
   but no UI yet.

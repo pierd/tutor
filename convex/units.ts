@@ -5,15 +5,16 @@ import { v } from "convex/values";
 import { requireProfile, requireUserId } from "./lib/auth";
 import { strength } from "./lib/srs";
 import { upsertItem } from "./items";
-import { displayName, lessonItemIds, MAX_LESSONS_PER_UNIT, unitShares, userUnitAccess } from "./lib/scope";
+import { canEdit, displayName, lessonItemIds, MAX_LESSONS_PER_UNIT, unitShares, userUnitAccess } from "./lib/scope";
 import { scheduleSync } from "./sharing";
+import { MAX_UNITS, moveLessonInUnit, moveUnitInProfile, nextUnitOrder, profileUnits } from "./lib/order";
 import { FR_ES } from "./seeds/frEs";
 import type { SeedLesson, StarterUnit } from "./seeds/types";
 
 const STARTER_UNITS: StarterUnit[] = [FR_ES];
 
 export { lessonItemIds, MAX_LESSONS_PER_UNIT } from "./lib/scope";
-export const MAX_UNITS = 100;
+export { MAX_UNITS };
 export const MAX_ITEMS_PER_PROFILE = 2000;
 
 // ---- Writing content --------------------------------------------------------
@@ -103,15 +104,6 @@ export async function insertLesson(
   return lessonId;
 }
 
-async function nextUnitOrder(ctx: MutationCtx, profileId: Id<"profiles">) {
-  const last = await ctx.db
-    .query("units")
-    .withIndex("by_profileId_and_order", (q) => q.eq("profileId", profileId))
-    .order("desc")
-    .first();
-  return (last?.order ?? 0) + 1;
-}
-
 export async function createUnit(
   ctx: MutationCtx,
   profileId: Id<"profiles">,
@@ -192,8 +184,8 @@ function summarize(items: Doc<"items">[], now: number): Progress {
 
 
 // Units with their lessons, each with aggregated item progress. A unit's
-// progress covers the distinct items of all its lessons. The profile's own
-// units come first, then units shared with it; `sharing` says which.
+// progress covers the distinct items of all its lessons. Own and shared units
+// in the profile's order (convex/lib/order.ts); `sharing` says which.
 export const tree = query({
   args: { profileId: v.id("profiles"), now: v.number() },
   handler: async (ctx, { profileId, now }) => {
@@ -203,25 +195,16 @@ export const tree = query({
       .withIndex("by_profileId_and_kind_and_key", (q) => q.eq("profileId", profileId))
       .take(MAX_ITEMS_PER_PROFILE);
     const byId = new Map(allItems.map((item) => [item._id, item]));
-    const own = await ctx.db
-      .query("units")
-      .withIndex("by_profileId_and_order", (q) => q.eq("profileId", profileId))
-      .take(MAX_UNITS);
-    const sharedWithMe = await ctx.db
-      .query("unitShares")
-      .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
-      .take(MAX_UNITS);
     const units: { unit: Doc<"units">; sharing: Sharing }[] = [];
-    for (const unit of own) {
-      const shares = (await unitShares(ctx, unit._id)).length;
-      units.push({ unit, sharing: shares > 0 ? { role: "owner", members: shares } : null });
-    }
-    for (const share of sharedWithMe) {
-      const unit = await ctx.db.get("units", share.unitId);
-      if (unit === null) continue;
-      const owner = await ctx.db.get("profiles", unit.profileId);
-      const ownerName = displayName(owner && (await ctx.db.get("users", owner.userId)));
-      units.push({ unit, sharing: { role: share.role, ownerName } });
+    for (const { unit, share } of await profileUnits(ctx, profileId)) {
+      if (share === null) {
+        const shares = (await unitShares(ctx, unit._id)).length;
+        units.push({ unit, sharing: shares > 0 ? { role: "owner", members: shares } : null });
+      } else {
+        const owner = await ctx.db.get("profiles", unit.profileId);
+        const ownerName = displayName(owner && (await ctx.db.get("users", owner.userId)));
+        units.push({ unit, sharing: { role: share.role, ownerName } });
+      }
     }
     const result = [];
     for (const { unit, sharing } of units) {
@@ -289,5 +272,34 @@ export const getUnit = query({
     const access = await userUnitAccess(ctx, userId, unit);
     if (access === null) return null;
     return { ...unit, access };
+  },
+});
+
+// ---- Reordering ---------------------------------------------------------------
+
+// Moves a unit to `index` (0-based) in the profile's list. Any member may
+// arrange a shared unit in their own profile: the order is theirs.
+export const moveUnit = mutation({
+  args: { profileId: v.id("profiles"), unitId: v.id("units"), index: v.number() },
+  handler: async (ctx, { profileId, unitId, index }) => {
+    await requireProfile(ctx, profileId);
+    await moveUnitInProfile(ctx, profileId, unitId, index);
+    return null;
+  },
+});
+
+// Moves a lesson to `index` (0-based) in its unit. Lesson order belongs to
+// the unit, so it changes for every member: owner and editors only.
+export const moveLesson = mutation({
+  args: { lessonId: v.id("lessons"), index: v.number() },
+  handler: async (ctx, { lessonId, index }) => {
+    const userId = await requireUserId(ctx);
+    const lesson = await ctx.db.get("lessons", lessonId);
+    const unit = lesson && (await ctx.db.get("units", lesson.unitId));
+    const access = unit && (await userUnitAccess(ctx, userId, unit));
+    if (!lesson || !access) throw new Error("Lesson not found");
+    if (!canEdit(access.role)) throw new Error("Only the unit's owner and editors can reorder its lessons");
+    await moveLessonInUnit(ctx, lesson, index);
+    return null;
   },
 });

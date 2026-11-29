@@ -34,7 +34,13 @@
     "agents": "Agenci AI",
     "wholeUnit": "Cała jednostka · wszystkie jej lekcje",
     "collapse": "Zwiń jednostkę",
-    "expand": "Rozwiń jednostkę"
+    "expand": "Rozwiń jednostkę",
+    "reorder": "Przeciągnij, aby zmienić kolejność",
+    "dragInstructions": "Aby podnieść element, naciśnij spację lub Enter. Przesuwaj go strzałkami, naciśnij ponownie spację lub Enter, aby go upuścić, albo Escape, aby anulować.",
+    "dragStart": "Podniesiono: {{title}}.",
+    "dragOver": "{{title}}: pozycja {{position}} z {{count}}.",
+    "dragEnd": "Upuszczono {{title}} na pozycji {{position}} z {{count}}.",
+    "dragCancel": "Anulowano przenoszenie: {{title}}."
   },
   "profile": {
     "setupTitle": "Utwórz swój pierwszy profil nauki",

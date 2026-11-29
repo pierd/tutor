@@ -15,9 +15,9 @@ import {
   insertCard,
   MAX_ITEMS_PER_PROFILE,
   MAX_LESSONS_PER_UNIT,
-  MAX_UNITS,
   nextLessonOrder,
 } from "./units";
+import { moveLessonInUnit, moveUnitInProfile, profileUnits } from "./lib/order";
 import { canEdit, displayName, lessonItemIds, userUnitAccess, type Role } from "./lib/scope";
 import {
   cardEditTarget,
@@ -198,23 +198,14 @@ export const curriculum = internalQuery({
   handler: async (ctx, { userId, profileId, now }) => {
     const profile = await pickProfile(ctx, userId, profileId);
     const items = await profileItems(ctx, profile._id);
-    const own = await ctx.db
-      .query("units")
-      .withIndex("by_profileId_and_order", (q) => q.eq("profileId", profile._id))
-      .take(MAX_UNITS);
-    const shares = await ctx.db
-      .query("unitShares")
-      .withIndex("by_profileId", (q) => q.eq("profileId", profile._id))
-      .take(MAX_UNITS);
-    const units: { unit: Doc<"units">; role: Role; ownerName: string | null }[] = own.map((unit) => ({
-      unit,
-      role: "owner",
-      ownerName: null,
-    }));
-    for (const share of shares) {
-      const unit = await ctx.db.get("units", share.unitId);
-      const owner = unit && (await ctx.db.get("profiles", unit.profileId));
-      if (!unit || !owner) continue;
+    const units: { unit: Doc<"units">; role: Role; ownerName: string | null }[] = [];
+    for (const { unit, share } of await profileUnits(ctx, profile._id)) {
+      if (share === null) {
+        units.push({ unit, role: "owner", ownerName: null });
+        continue;
+      }
+      const owner = await ctx.db.get("profiles", unit.profileId);
+      if (!owner) continue;
       units.push({ unit, role: share.role, ownerName: displayName(await ctx.db.get("users", owner.userId)) });
     }
     const active = items.filter((item) => !item.suspended);
@@ -671,6 +662,7 @@ export const updateLesson = internalMutation({
     description: v.optional(v.string()),
     guide: v.optional(lessonGuideValidator),
     unitId: v.optional(v.string()),
+    position: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const { lesson } = await ownLesson(ctx, args.userId, args.lessonId, "edit");
@@ -688,6 +680,8 @@ export const updateLesson = internalMutation({
       await unlinkMembers(ctx, lesson);
       await scheduleSync(ctx, target._id);
     }
+    // 1-based, within the unit it ends up in.
+    if (args.position !== undefined) await moveLessonInUnit(ctx, (await ctx.db.get("lessons", lesson._id))!, args.position - 1);
     return null;
   },
 });
@@ -698,13 +692,20 @@ export const updateUnit = internalMutation({
     unitId: v.string(),
     title: v.optional(v.string()),
     description: v.optional(v.string()),
+    position: v.optional(v.number()),
   },
-  handler: async (ctx, { userId, unitId, title, description }) => {
-    const { unit } = await ownUnit(ctx, userId, unitId, "edit");
-    await ctx.db.patch("units", unit._id, {
-      ...(title !== undefined && { title }),
-      ...(description !== undefined && { description: description.trim() || undefined }),
-    });
+  handler: async (ctx, { userId, unitId, title, description, position }) => {
+    // Placing a unit in the learner's own list is fine for viewers too.
+    const editing = title !== undefined || description !== undefined;
+    const { unit, access } = await ownUnit(ctx, userId, unitId, editing ? "edit" : "view");
+    if (editing) {
+      await ctx.db.patch("units", unit._id, {
+        ...(title !== undefined && { title }),
+        ...(description !== undefined && { description: description.trim() || undefined }),
+      });
+    }
+    // 1-based, among the units of the learner's profile it's in.
+    if (position !== undefined) await moveUnitInProfile(ctx, access.profileId, unit._id, position - 1);
     return null;
   },
 });

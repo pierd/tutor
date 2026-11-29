@@ -25,6 +25,7 @@ import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_languages from "../lib/languages.js";
 import type * as lib_mcpProtocol from "../lib/mcpProtocol.js";
+import type * as lib_order from "../lib/order.js";
 import type * as lib_posthogAi from "../lib/posthogAi.js";
 import type * as lib_scope from "../lib/scope.js";
 import type * as lib_srs from "../lib/srs.js";
@@ -72,6 +73,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/languages": typeof lib_languages;
   "lib/mcpProtocol": typeof lib_mcpProtocol;
+  "lib/order": typeof lib_order;
   "lib/posthogAi": typeof lib_posthogAi;
   "lib/scope": typeof lib_scope;
   "lib/srs": typeof lib_srs;

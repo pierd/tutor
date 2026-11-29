@@ -6,6 +6,7 @@ import { ConvexError, v } from "convex/values";
 import { hasAccess, requireUserId } from "./lib/auth";
 import { normalizeEmail } from "./lib/accounts";
 import { initialState } from "./lib/srs";
+import { nextUnitOrder } from "./lib/order";
 import {
   canEditSourceItem,
   displayName,
@@ -281,7 +282,7 @@ async function matchingProfiles(ctx: QueryCtx, userId: Id<"users">, unit: Doc<"u
 async function attach(ctx: MutationCtx, share: Doc<"unitShares">, profileId: Id<"profiles">) {
   if (share.profileId === profileId) return;
   if (share.profileId) await unlinkProfile(ctx, await unitLessons(ctx, share.unitId), share.profileId);
-  await ctx.db.patch("unitShares", share._id, { profileId });
+  await ctx.db.patch("unitShares", share._id, { profileId, order: await nextUnitOrder(ctx, profileId) });
   await ctx.scheduler.runAfter(0, internal.sharing.syncMember, { unitId: share.unitId, profileId });
 }
 
