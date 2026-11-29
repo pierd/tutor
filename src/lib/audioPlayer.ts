@@ -9,6 +9,16 @@ let audio: HTMLAudioElement | null = null;
 let state: State = { owner: null, playing: false };
 const listeners = new Set<() => void>();
 
+// iOS Safari 16.4+: the "playback" session plays through the mute switch
+// (like a media app). Every clip starts from a tap, so that's what we want.
+// The recorder switches to "play-and-record" while the mic is open.
+type AudioSessionType = "auto" | "playback" | "play-and-record";
+export function setAudioSession(type: AudioSessionType) {
+  const session = (navigator as { audioSession?: { type: AudioSessionType } })
+    .audioSession;
+  if (session && session.type !== type) session.type = type;
+}
+
 function set(next: State) {
   state = next;
   listeners.forEach((listener) => listener());
@@ -20,6 +30,7 @@ export function playAudio(
   { owner, rate = 1, onEnd }: { owner: string; rate?: number; onEnd?: () => void },
 ) {
   stopAudio();
+  setAudioSession("playback");
   const clip = new Audio(url);
   clip.preservesPitch = true;
   clip.playbackRate = rate;
@@ -44,6 +55,7 @@ export function pauseAudio() {
 }
 
 export function resumeAudio() {
+  setAudioSession("playback");
   void audio?.play();
 }
 

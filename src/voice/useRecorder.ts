@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { setAudioSession } from "../lib/audioPlayer";
 
 // Formats the gateway accepts, in order of preference (Chrome/Firefox give
 // WebM/Opus, Safari gives MP4/AAC).
@@ -19,6 +20,7 @@ export function useRecorder() {
   const start = useCallback(async () => {
     setError(null);
     try {
+      setAudioSession("play-and-record");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);

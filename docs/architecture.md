@@ -71,6 +71,9 @@ text is readable immediately and pictures fill in.
 
 Audio playback goes through `src/lib/ListenControls.tsx`: "Listen" and
 "Slower" (same audio at 0.7× with pitch preserved, no extra TTS).
+`src/lib/audioPlayer.ts` sets `navigator.audioSession.type = "playback"` before
+each clip so iOS plays it with the mute switch on (every clip starts from a
+tap); `useRecorder` switches to `"play-and-record"` while the mic is open.
 
 Reading: tapping a word shows its gloss instantly (glossary generated with the
 text; `src/lessons/glossaryTokens.ts` does longest-match tokenizing, without
