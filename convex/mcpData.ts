@@ -6,8 +6,11 @@ import { cardProblem, contentRules } from "./ai/lessonContent";
 import { createLesson as insertLessonWithContent, createUnitFromOutline, retryBuild } from "./coach";
 import { normalizeKey } from "./items";
 import { strength } from "./lib/srs";
+import { presentStats, profileCardStats } from "./lib/cardStats";
+import { formHealth } from "./lib/formHealth";
 import { itemDetailsValidator, itemKindValidator, lessonGuideValidator } from "./schema";
 import { lessonOutlineValidator, seedCardValidator, seedItemValidator } from "./seeds/validators";
+import { acceptedWith, changeCard, deleteCard } from "./cards";
 import { getUserSettings } from "./settings";
 import { requestItemStudy, requestLessonStudy, startLessonStudy } from "./study";
 import {
@@ -350,7 +353,15 @@ export const listCards = internalQuery({
           [card.prompt, card.cue ?? "", card.answer, ...card.accepted].some((s) => s.toLowerCase().includes(needle))),
     );
     const { total, offset, rows } = page(matches, args.offset, args.limit);
-    return { total, offset, cards: rows.map(presentCard) };
+    const stats = await profileCardStats(ctx, profileId);
+    return {
+      total,
+      offset,
+      cards: rows.map((card) => {
+        const s = presentStats(stats.get(card._id));
+        return { ...presentCard(card), stats: s && { ...s, lastCorrectAt: iso(s.lastCorrectAt ?? undefined), health: formHealth(s) } };
+      }),
+    };
   },
 });
 
@@ -391,10 +402,6 @@ function checkedCards(cards: NewCard[], knownKeys: Set<string>) {
     if (problem) fail(`Card "${card.prompt}" → "${card.answer}": ${problem}. Nothing was saved.`);
     return { ...card, cue: card.cue?.trim() || undefined, accepted: acceptedWith(card.answer, card.accepted) };
   });
-}
-
-function acceptedWith(answer: string, accepted: string[]) {
-  return [...new Set([answer, ...accepted.filter((a) => a.trim() !== "")])];
 }
 
 function checkItems(items: (typeof seedItemValidator.type)[]) {
@@ -550,22 +557,15 @@ async function updateCard(
   },
 ) {
   const card = await editableCard(ctx, userId, change.cardId);
-  const prompt = change.prompt ?? card.prompt;
-  const answer = change.answer ?? card.answer;
-  const problem = cardProblem({ kind: card.kind, prompt, answer });
-  if (problem) fail(`Card ${card._id}: ${problem}. Nothing was saved.`);
-  // A replaced answer was probably wrong, so it stops being accepted.
-  const accepted = change.accepted ?? card.accepted.filter((a) => a !== card.answer);
-  await ctx.db.patch("cards", card._id, {
-    prompt,
-    answer,
-    accepted: acceptedWith(answer, accepted),
-    ...(change.cue !== undefined && { cue: change.cue.trim() || undefined }),
+  const result = await changeCard(ctx, card, {
+    prompt: change.prompt,
+    cue: change.cue,
+    answer: change.answer,
+    accepted: change.accepted,
     ...(change.itemIds && { itemIds: await sameProfileItems(ctx, userId, card.profileId, change.itemIds) }),
   });
-  const updated = (await ctx.db.get("cards", card._id))!;
-  await scheduleSyncForItems(ctx, [...card.itemIds, ...updated.itemIds]);
-  return presentCard(updated);
+  if ("problem" in result) fail(`Card ${card._id}: ${result.problem}. Nothing was saved.`);
+  return presentCard(result.card);
 }
 
 // A learner's card, or for a copy from a shared unit the owner's card behind
@@ -611,8 +611,7 @@ export const deleteCards = internalMutation({
     const deleted = [];
     for (const rawId of new Set(cardIds)) {
       const card = await editableCard(ctx, userId, rawId);
-      await ctx.db.delete("cards", card._id);
-      await scheduleSyncForItems(ctx, card.itemIds);
+      await deleteCard(ctx, card);
       deleted.push(presentCard(card));
     }
     return deleted;

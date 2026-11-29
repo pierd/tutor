@@ -150,6 +150,10 @@
     "passiveStudy": {
       "title": "Passive learning",
       "description": "Each word and grammar point with its forms and examples, shown long enough to read, in a loop. Doesn't count toward progress."
+    },
+    "drill": {
+      "title": "Drill",
+      "description": "Every form you pick (e.g. présent of a unit's verbs), typed, until you get each one right."
     }
   },
   "cards": {
@@ -241,7 +245,9 @@
       "lessonAccepted": "You added the lesson “{{title}}”",
       "unitAccepted": "You added the unit “{{title}}”; its lessons are being built",
       "dismissed": "You dismissed “{{title}}”"
-    }
+    },
+    "cardFix": "Card changes",
+    "cardAccepted": "also accepted: {{accepted}}"
   },
   "reading": {
     "intro": "A short text written for this lesson, with questions. It's written once and kept until you ask for a new one.",
@@ -379,5 +385,71 @@
     "add": "Add",
     "inProfile": "Shown in profile",
     "moveHint": "Moving it keeps your progress on its words in the old profile."
+  },
+  "drill": {
+    "intro": "Pick what to drill. Every card in the set comes up; a miss comes back a few cards later, and the round ends when you've got each one right.",
+    "what": "What",
+    "kinds": {
+      "form": "Forms",
+      "meaning": "Meanings"
+    },
+    "lessons": "Lessons",
+    "grammar": "Grammar",
+    "all": "All",
+    "inSet_one": "{{count}} card in this set",
+    "inSet_other": "{{count}} cards in this set",
+    "weakCount_one": "{{count}} you've been missing",
+    "weakCount_other": "{{count}} you've been missing",
+    "includeKnown_one": "Include {{count}} form you already know",
+    "includeKnown_other": "Include {{count}} forms you already know",
+    "allKnown": "You know all of these",
+    "start_one": "Start · {{count}} card",
+    "start_other": "Start · {{count}} cards",
+    "left_one": "{{count}} left",
+    "left_other": "{{count}} left",
+    "correct": "Right",
+    "errors": "Misses",
+    "streak": "Streak",
+    "stop": "Stop",
+    "again": "Again — you missed this one earlier.",
+    "show": "Show answer",
+    "firstTry": "right on the first try",
+    "missed": "Missed this round",
+    "drillMissed_one": "Drill the {{count}} missed card",
+    "drillMissed_other": "Drill the {{count}} missed cards",
+    "newRound": "New round"
+  },
+  "cardEdit": {
+    "kinds": {
+      "form": "Fill the gap",
+      "meaning": "Meaning"
+    },
+    "formPrompt": "Prompt with ___ for the gap",
+    "meaningPrompt": "Meaning (in your language)",
+    "cue": "Hint next to the gap (e.g. the infinitive)",
+    "answer": "Answer",
+    "alsoAccepted": "Also accepted (comma-separated)",
+    "gapRule": "A fill-the-gap card needs exactly one ___ in its prompt.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "confirmDelete": "Delete this card?",
+    "cards_one": "{{count}} card",
+    "cards_other": "{{count}} cards",
+    "edit": "Edit card",
+    "add": "Add a card",
+    "health": {
+      "new": "Not practised yet",
+      "weak": "Missed last time",
+      "learning": "Getting there",
+      "known": "Known"
+    },
+    "errors": {
+      "viewOnly": "This card comes from a unit shared with you as a viewer, so only its owner and editors can change it.",
+      "duplicate": "There's already a card like this.",
+      "invalid": "This card isn't valid: check the prompt and answer.",
+      "notFound": "This card no longer exists.",
+      "generic": "Couldn't save the card."
+    }
   }
 }

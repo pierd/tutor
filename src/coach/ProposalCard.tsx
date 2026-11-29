@@ -8,6 +8,7 @@ import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { track } from "../lib/posthog";
 import { useMinuteClock } from "../lib/useMinuteClock";
 import { DetailsView, GuideSections } from "../lessons/study";
+import { cardLine } from "../../convex/lib/text";
 
 const MAX_ITEMS_SHOWN = 24;
 
@@ -25,12 +26,13 @@ export function ProposalCard({
   const tree = useStableQuery(api.units.tree, { profileId: proposal.profileId, now });
   const [busy, setBusy] = useState(false);
   const p = proposal.proposal;
-  const isFix = p.kind === "itemFix" || p.kind === "guideFix";
+  const isFix = p.kind === "itemFix" || p.kind === "guideFix" || p.kind === "cardFix";
   const label = {
     lesson: t("coach.lessonProposal"),
     unit: t("coach.unitProposal"),
     itemFix: t("coach.itemFix"),
     guideFix: t("coach.guideFix"),
+    cardFix: t("coach.cardFix"),
   }[p.kind];
   const acceptLabel = isFix ? t("coach.applyFix") : p.kind === "lesson" ? t("coach.acceptLesson") : t("coach.acceptUnit");
   const openLessonId = p.kind === "guideFix" ? p.lessonId : proposal.createdLessonId;
@@ -64,6 +66,27 @@ export function ProposalCard({
           {p.notes !== undefined && <p className="text-gray-500">{p.notes}</p>}
           {p.details && <DetailsView details={p.details} />}
         </div>
+      ) : p.kind === "cardFix" ? (
+        <ul className="space-y-1 border-t border-gray-100 pt-3 text-sm">
+          {p.update.map((u) => (
+            <li key={u.cardId}>
+              <span className="text-gray-400 line-through">{u.was}</span>
+              {" → "}
+              <span className="font-medium text-gray-900">{u.now}</span>
+              {u.accepted && <span className="text-gray-500"> ({t("coach.cardAccepted", { accepted: u.accepted.join(", ") })})</span>}
+            </li>
+          ))}
+          {p.remove.map((r) => (
+            <li key={r.cardId} className="text-red-700">
+              − <span className="line-through">{r.was}</span>
+            </li>
+          ))}
+          {p.add.map((a, i) => (
+            <li key={i} className="text-green-800">
+              + {cardLine(a)}
+            </li>
+          ))}
+        </ul>
       ) : p.kind === "guideFix" ? (
         <div className="max-h-96 space-y-6 overflow-y-auto border-t border-gray-100 pt-3">
           <GuideSections guide={p.guide} />

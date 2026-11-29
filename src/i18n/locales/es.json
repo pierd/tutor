@@ -155,6 +155,10 @@
     "passiveStudy": {
       "title": "Aprendizaje pasivo",
       "description": "Cada palabra y punto de gramática con sus formas y ejemplos, el tiempo justo para leerlo, en bucle. No cuenta para el progreso."
+    },
+    "drill": {
+      "title": "Repaso intensivo",
+      "description": "Todas las formas que elijas (p. ej. el présent de los verbos de una unidad), escritas, hasta acertar cada una."
     }
   },
   "cards": {
@@ -248,7 +252,9 @@
       "lessonAccepted": "Añadiste la lección «{{title}}»",
       "unitAccepted": "Añadiste la unidad «{{title}}»; se están preparando sus lecciones",
       "dismissed": "Descartaste «{{title}}»"
-    }
+    },
+    "cardFix": "Cambios en tarjetas",
+    "cardAccepted": "también válidas: {{accepted}}"
   },
   "reading": {
     "intro": "Un texto corto escrito para esta lección, con preguntas. Se escribe una vez y se guarda hasta que pidas otro.",
@@ -387,5 +393,78 @@
     "add": "Añadir",
     "inProfile": "Se muestra en el perfil",
     "moveHint": "Al moverla, tu progreso en sus palabras se queda en el perfil anterior."
+  },
+  "drill": {
+    "intro": "Elige qué repasar. Salen todas las tarjetas del conjunto; un fallo vuelve unas tarjetas después y la ronda termina cuando aciertas cada una.",
+    "what": "Qué",
+    "kinds": {
+      "form": "Formas",
+      "meaning": "Significados"
+    },
+    "lessons": "Lecciones",
+    "grammar": "Gramática",
+    "all": "Todo",
+    "inSet_one": "{{count}} tarjeta en este conjunto",
+    "inSet_many": "{{count}} tarjetas en este conjunto",
+    "inSet_other": "{{count}} tarjetas en este conjunto",
+    "weakCount_one": "{{count}} que sueles fallar",
+    "weakCount_many": "{{count}} que sueles fallar",
+    "weakCount_other": "{{count}} que sueles fallar",
+    "includeKnown_one": "Incluir {{count}} forma que ya sabes",
+    "includeKnown_many": "Incluir {{count}} formas que ya sabes",
+    "includeKnown_other": "Incluir {{count}} formas que ya sabes",
+    "allKnown": "Ya te sabes todas",
+    "start_one": "Empezar · {{count}} tarjeta",
+    "start_many": "Empezar · {{count}} tarjetas",
+    "start_other": "Empezar · {{count}} tarjetas",
+    "left_one": "Queda {{count}}",
+    "left_many": "Quedan {{count}}",
+    "left_other": "Quedan {{count}}",
+    "correct": "Aciertos",
+    "errors": "Fallos",
+    "streak": "Racha",
+    "stop": "Parar",
+    "again": "Otra vez: esta la fallaste antes.",
+    "show": "Ver respuesta",
+    "firstTry": "acertadas a la primera",
+    "missed": "Falladas en esta ronda",
+    "drillMissed_one": "Repasar la tarjeta fallada",
+    "drillMissed_many": "Repasar las {{count}} tarjetas falladas",
+    "drillMissed_other": "Repasar las {{count}} tarjetas falladas",
+    "newRound": "Nueva ronda"
+  },
+  "cardEdit": {
+    "kinds": {
+      "form": "Completar el hueco",
+      "meaning": "Significado"
+    },
+    "formPrompt": "Frase con ___ para el hueco",
+    "meaningPrompt": "Significado (en tu idioma)",
+    "cue": "Pista junto al hueco (p. ej. el infinitivo)",
+    "answer": "Respuesta",
+    "alsoAccepted": "También válidas (separadas por comas)",
+    "gapRule": "Una tarjeta de completar necesita exactamente un ___ en la frase.",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "delete": "Eliminar",
+    "confirmDelete": "¿Eliminar esta tarjeta?",
+    "cards_one": "{{count}} tarjeta",
+    "cards_many": "{{count}} tarjetas",
+    "cards_other": "{{count}} tarjetas",
+    "edit": "Editar tarjeta",
+    "add": "Añadir tarjeta",
+    "health": {
+      "new": "Sin practicar",
+      "weak": "Fallada la última vez",
+      "learning": "En camino",
+      "known": "Sabida"
+    },
+    "errors": {
+      "viewOnly": "Esta tarjeta es de una unidad que te compartieron como lector: solo su dueño y los editores pueden cambiarla.",
+      "duplicate": "Ya hay una tarjeta igual.",
+      "invalid": "La tarjeta no es válida: revisa la frase y la respuesta.",
+      "notFound": "Esta tarjeta ya no existe.",
+      "generic": "No se pudo guardar la tarjeta."
+    }
   }
 }

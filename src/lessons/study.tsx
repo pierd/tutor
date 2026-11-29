@@ -8,13 +8,18 @@ import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { track } from "../lib/posthog";
 import { StudyText } from "./StudyText";
 import { AskCoachButton, CoachButton } from "../coach/AskCoach";
+import { cellMatches } from "../../convex/lib/text";
+import { formHealth, worseHealth, type FormHealth } from "../../convex/lib/formHealth";
+import { ItemCards } from "./CardEditor";
+import { HEALTH_CLASSES } from "./healthStyles";
 
 // Study material written by the coach: item details and lesson notes.
 
 type Table = { title?: string; header?: string[]; rows: string[][] };
 type Example = { text: string; translation: string };
 
-function Tables({ tables }: { tables: Table[] }) {
+// `cellClass` colours value cells (e.g. by how well the learner knows that form).
+export function Tables({ tables, cellClass }: { tables: Table[]; cellClass?: (cell: string) => string }) {
   return (
     <div className="flex flex-wrap gap-3">
       {tables.map((table, i) => (
@@ -36,7 +41,10 @@ function Tables({ tables }: { tables: Table[] }) {
               {table.rows.map((row, j) => (
                 <tr key={j} className="border-t border-gray-100">
                   {row.map((cell, k) => (
-                    <td key={k} className={`px-3 py-1 ${k === 0 ? "text-gray-500" : "font-medium text-gray-900"}`}>
+                    <td
+                      key={k}
+                      className={`px-3 py-1 ${k === 0 ? "text-gray-500" : `font-medium text-gray-900 ${cellClass?.(cell) ?? ""}`}`}
+                    >
                       {cell}
                     </td>
                   ))}
@@ -63,7 +71,13 @@ function Examples({ examples }: { examples: Example[] }) {
   );
 }
 
-export function DetailsView({ details }: { details: NonNullable<Doc<"items">["details"]> }) {
+export function DetailsView({
+  details,
+  cellClass,
+}: {
+  details: NonNullable<Doc<"items">["details"]>;
+  cellClass?: (cell: string) => string;
+}) {
   return (
     <>
       {details.facts && details.facts.length > 0 && (
@@ -77,7 +91,7 @@ export function DetailsView({ details }: { details: NonNullable<Doc<"items">["de
         </dl>
       )}
       {details.explanation && <StudyText text={details.explanation} />}
-      {details.tables && details.tables.length > 0 && <Tables tables={details.tables} />}
+      {details.tables && details.tables.length > 0 && <Tables tables={details.tables} cellClass={cellClass} />}
       {details.examples && details.examples.length > 0 && <Examples examples={details.examples} />}
     </>
   );
@@ -103,12 +117,23 @@ export function GuideSections({ guide }: { guide: NonNullable<Doc<"lessons">["gu
 export function ItemDetails({ item }: { item: Doc<"items"> }) {
   const { t } = useTranslation();
   const fill = useMutation(api.study.fillItem);
+  const cards = useQuery(api.cards.forItem, { itemId: item._id });
   const details = item.details;
+  // A forms-table cell takes the colour of the cards whose answer it shows.
+  const cellClass = (cell: string) => {
+    let health: FormHealth | null = null;
+    for (const card of cards ?? []) {
+      if (card.kind !== "form" || !cellMatches(cell, card.answer)) continue;
+      const h = formHealth(card.stats);
+      health = health ? worseHealth(health, h) : h;
+    }
+    return health ? HEALTH_CLASSES[health] : "";
+  };
 
   return (
     <div className="space-y-3 text-sm text-gray-700">
       {details ? (
-        <DetailsView details={details} />
+        <DetailsView details={details} cellClass={cellClass} />
       ) : item.detailsStatus === "writing" ? (
         <p className="flex items-center gap-2 text-gray-500">
           <Loader2 size={14} className="animate-spin" /> {t("study.itemWriting")}
@@ -125,6 +150,7 @@ export function ItemDetails({ item }: { item: Doc<"items"> }) {
         </div>
       )}
       {item.notes && <p className="text-gray-500">{item.notes}</p>}
+      {cards && <ItemCards itemId={item._id} cards={cards} />}
       <AskCoachButton topic={{ focus: { kind: "item", itemId: item._id }, label: item.text }} />
     </div>
   );

@@ -17,16 +17,21 @@ export const BASE_LANGUAGES: readonly string[] = UI_LOCALES;
 export type Script = "latin" | "japanese";
 
 // Starting set of learned languages; add entries here to support more.
-export const TARGET_LANGUAGES: readonly { code: string; script: Script }[] = [
+// `accents`: letters offered as buttons next to typed answers.
+export const TARGET_LANGUAGES: readonly { code: string; script: Script; accents?: string }[] = [
   { code: "en", script: "latin" },
-  { code: "es", script: "latin" },
-  { code: "fr", script: "latin" },
-  { code: "it", script: "latin" },
-  { code: "de", script: "latin" },
-  { code: "pt", script: "latin" },
-  { code: "pl", script: "latin" },
+  { code: "es", script: "latin", accents: "á é í ó ú ü ñ ¿ ¡" },
+  { code: "fr", script: "latin", accents: "é è ê ë à â î ï ô û ù ç œ" },
+  { code: "it", script: "latin", accents: "à è é ì ò ù" },
+  { code: "de", script: "latin", accents: "ä ö ü ß" },
+  { code: "pt", script: "latin", accents: "á â ã à é ê í ó ô õ ú ç" },
+  { code: "pl", script: "latin", accents: "ą ć ę ł ń ó ś ź ż" },
   { code: "ja", script: "japanese" },
 ];
+
+export function accentsFor(code: string): string[] {
+  return TARGET_LANGUAGES.find((l) => l.code === code)?.accents?.split(" ") ?? [];
+}
 
 export function isBaseLanguage(code: string) {
   return BASE_LANGUAGES.includes(code);

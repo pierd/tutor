@@ -65,6 +65,13 @@ Product vision (from the owner's notes): two pillars —
   arrange shared units in their own profile; lesson order is the unit's), and
   over MCP with `position`. See architecture.md.
 
+- Drill mode: every form of a chosen set (lessons × tenses), typed, until
+  each is right; misses come back, known forms are skipped. Per-card stats
+  (`cardStats`) tell which forms a learner knows. Cards are visible and
+  editable in the item list, from practice modes, through coach card fixes
+  and over MCP; forms tables are coloured by how each form is known. See
+  architecture.md.
+
 ## Known gaps in step 2
 
 - "Why?" follow-up questions about a correction aren't built yet.
@@ -98,8 +105,8 @@ Product vision (from the owner's notes): two pillars —
 
 - Mistake patterns are recorded but not yet used to pick what to drill.
 
-- No editing of lessons/units/cards in the app after creation (rename,
-  delete, fix a card); only reordering. Through MCP agents can do all but
+- No editing of lessons/units in the app after creation (rename, delete); only
+  reordering. Cards can be edited in the app (item list, practice modes). Through MCP agents can do all but
   delete lessons/units; the in-app coach can only propose new ones, or fix an item's
   gloss/notes/details and a lesson's study notes.
 - Units' learner-written definition of done and closing a unit have a schema
@@ -111,6 +118,16 @@ Product vision (from the owner's notes): two pillars —
   sync (a moment later), which scans up to 5000 cards per profile.
 - A proposeLesson call takes ~25 s (the model writes all cards in the tool
   call); the chat shows "Preparing a proposal…" meanwhile.
+
+## Known gaps in the drill
+
+- The drill deck is a live query, so it re-runs (scanning the profile's cards)
+  after every answer; fine at today's sizes, worth a one-shot fetch if decks
+  get big.
+- Accepting a coach card fix isn't covered by a test (the agent component
+  isn't registered in convex-test).
+- Knowing a form is a streak count (3 in a row), not spaced over time; stats
+  don't decay.
 
 ## Open questions
 

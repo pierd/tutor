@@ -23,6 +23,7 @@ separate progress.
 | `unitShares` | A unit shared by its owner with another user as `viewer` or `editor`; `profileId` = the recipient's profile it appears in (same language pair), absent while they have none or haven't picked one. `order` = where the member placed it among their profile's units. `syncRequestedAt` = a sync of their copies is queued. See "Sharing units" below. |
 | `lessonItems` | Many-to-many lesson ↔ item, **per profile**: a shared lesson has the owner's links plus each member's links to their own copies (always read with `lessonItemIds(ctx, lessonId, profileId)`). Progress lives on items, so an item practised anywhere counts in every lesson containing it. Lesson progress = mean item strength + due count; unit = over the distinct items of its lessons (`units.tree`). The virtual **Everything** lesson covers all items; a **unit page** practises the distinct items of all its lessons. Practice functions take an optional `lessonId` or `unitId` (the "scope"; neither = Everything), resolved by `scopeItemIds` in `convex/lib/scope.ts`, which also checks the profile has access to the lesson/unit (owner or member). |
 | `cards` | Ready-made practice material for cheap modes: `meaning` (base-language gloss → target word) or `form` (prompt with `___` gap + `cue`, e.g. conjugation). Answering credits every item in `itemIds`. Created once (seed or AI lesson builder), then free to practise. `sourceCardId`: a member's synced copy of a shared unit's card. |
+| `cardStats` | How a profile does on one card (= one form of a word, e.g. être · présent · ils): `correct`, `incorrect`, `streak`, `lastCorrectAt`. Written by every card answer (flashcards, say the word, drill) via `recordCardAnswer` in `convex/lib/cardStats.ts`; deleted with the card (`deleteCard` in `convex/cards.ts`, and the sharing sync's cleanup). `formHealth` (`convex/lib/formHealth.ts`) turns it into `new` / `weak` / `learning` / `known` (streak ≥ 3). Item progress stays per item; this is the per-form layer under it. |
 | `readings` | Reading comprehension text per lesson or unit (`lessonId` / `unitId`; neither = Everything): title, text, `glossary` (every word form → gloss, optional `itemKey`), questions (true/false or choice, `itemKeys`), cached read-aloud audio, `lastScore` + `lastAnswers`, optional `illustrations` (scene prompt per paragraph + image). All texts are kept as history (`reading.history`, `reading.get`). In a shared lesson/unit every member sees every member's texts. |
 | `readingResults` | A member's own score and answers for a text another member of a shared unit generated (the author's stay on the reading). |
 | `coachThreads` | One row per coach conversation (`@convex-dev/agent` thread): `title`, optional `focus` (the item or lesson notes it's about). |
@@ -45,6 +46,7 @@ writes evidence/mistakes. Progress views are derived from items + evidence.
 | Mode | Cost | Where |
 |---|---|---|
 | Flashcards (multiple choice / typed) | free | `practice.drawCards` + `practice.answerCard`, `src/lessons/Flashcards.tsx` |
+| Drill | free | `drill.deck` + `drill.answer`, `src/lessons/Drill.tsx`, round rules in `src/lessons/drillRound.ts` |
 | Say the word | 1 STT call (~$0.0001) | `practice.checkSpoken` (local match via `convex/lib/text.ts`), learner can overrule, `src/lessons/SayWord.tsx` |
 | Sentences | LLM generate + grade | translation challenge below, scoped by `lessonId` |
 | Reading | 1 LLM call per text (reused), TTS on request | `convex/reading.ts`, `convex/ai/readingAi.ts`, `src/lessons/Reading.tsx` |
@@ -82,6 +84,25 @@ evidence, items of correctly answered questions get `correct`, wrong answers
 only `exposure` (a comprehension slip doesn't pin down a word). Check prompts
 with `npx convex run reading:smokeTest '{"baseLang":"es","targetLang":"fr"}'`.
 
+Drill (URL segment `/drill`): the learner picks a set (card kind; on a unit
+page its lessons as chips; for form cards the grammar items, i.e. tenses,
+they credit) and gets **every** card of it, typed. A miss comes back three
+cards later; the round ends when every card has been answered right, then
+offers the missed ones again. Forms whose `cardStats` say `known` are left out
+unless the learner includes them, so a round is mostly what they don't know
+yet. Every answer updates `cardStats`; only the **first** answer to a card in
+a round is evidence on its items (re-asks after a miss would inflate
+progress). After a miss it shows the word's forms table (from
+`items.details`) with the missed form highlighted (`cellMatches` in
+`convex/lib/text.ts`). The choice of set is remembered per scope in
+`localStorage` (`tutor.drill.<scope id>`).
+
+Typed answers (flashcards and drill) go through `checkCardAnswer`: accent-only
+slips count as right but are pointed out, and for a gap card the words before
+the gap may be typed too ("nous sommes" for "nous ___"). Accent buttons for the
+learned language (`accents` in `convex/lib/languages.ts`) sit under the input
+(`src/lessons/AccentBar.tsx`).
+
 `drawCards` ranks cards by due items then weak items, max two per item, with
 seeded shuffling (the client passes `seed`) and distractors from sibling
 cards (other forms of the same verb) or the same lesson. Cards are drawn once
@@ -93,6 +114,24 @@ Spaced repetition: a `correct` answer only reschedules an item when it's due
 Starter content: `convex/seeds/` (`StarterUnit` shape in `seeds/types.ts`),
 inserted with `units.insertUnit` / `insertLesson`, which reuse existing items
 and cards. Spanish→French: unit "Lo básico" (5 lessons, ~92 items, ~808 cards).
+
+### Cards: viewing and editing (`convex/cards.ts`, `src/lessons/CardEditor.tsx`)
+
+Cards aren't a black box: an expanded item in the item list shows its cards
+("N cards"), each with a dot for how the learner does on it (`formHealth`) and
+a pencil to edit (prompt, cue, answer, also-accepted answers, delete), plus
+"Add a card". Its forms tables are coloured the same way (cell ↔ card answer
+via `cellMatches`; a cell several cards share, like je/tu finis, takes the
+weaker one). After answering in Flashcards or Drill, "Edit card" and "Ask the
+coach" (focused on the card's word) are offered.
+
+All card edits go through the helpers in `convex/cards.ts` (`changeCard`,
+`deleteCard`, `addCardForItem`), used by the app (`cards.update` / `remove` /
+`add`), the coach's card fixes and the MCP tools: edits to a shared unit's
+card go to the owner's card via `cardEditTarget` and are synced; viewers
+can't change shared cards (`viewOnly`). Errors reach the app as `ConvexError`
+codes (`viewOnly`, `duplicate`, `invalid`, `notFound`), translated in
+`cardEdit.errors`.
 
 ### Study material (`convex/study.ts`, `convex/ai/studyAi.ts`, `src/lessons/study.tsx`)
 
@@ -141,6 +180,10 @@ calls one of its tools, which only write a `proposals` row:
 - `proposeItemFix` / `proposeNotesFix` — corrected gloss/notes/details of an
   item (found by kind + key) or a lesson's study notes (whole `guide`),
   proposed only when the learner asks for a change.
+- `proposeCardFix` — changes to an item's cards (`update` by cardId, `remove`,
+  `add`), stored with each card's line before/after (`was` / `now`) for the
+  proposal card. A conversation focused on an item gets its cards (ids, text,
+  accepted answers, how the learner does on each) in the instructions.
 
 "Ask the coach" buttons (`src/coach/AskCoach.tsx`, provided through
 `AskCoachContext` from `App`) sit on the study notes and on each expanded
@@ -170,8 +213,8 @@ Learners can use their own AI assistant as the coach: an MCP server at
 `convex/lib/mcpProtocol.ts`). Tools are defined in `convex/mcp.ts`, their data
 access in `convex/mcpData.ts`.
 
-- It covers what the coach can do (lessons, unit outlines, item and notes
-  fixes, study material) plus editing: add/update/delete cards, update items,
+- It covers what the coach can do (lessons, unit outlines, item, notes and
+  card fixes, study material) plus editing: add/update/delete cards, update items,
   add to / remove from lessons, rename units and lessons, move lessons
   (to another unit and/or a `position`), reorder units (`update_unit`
   `position`). No
@@ -186,6 +229,8 @@ access in `convex/mcpData.ts`.
   as the token's owner, `userId` goes to internal functions that check
   ownership of every id, and the wishlist gate applies (`apiTokens.byHash`).
 - Errors meant for the agent are `ConvexError`s with a string.
+- `list_cards` includes each card's `stats` (answers, streak, `health`), so an
+  agent can spot weak forms and suggest a drill or fix cards.
 - Generated study material never overwrites notes or details written
   meanwhile (`study.saveGuide` / `saveDetails`).
 
@@ -337,7 +382,7 @@ new tab.
   `/p/<profileId>/lessons/<lessonId>` a lesson,
   `/p/<profileId>/units/<unitId>` a whole unit, and a practice mode is a
   further segment (`/flashcards`, `/say`, `/reading`, `/sentences`,
-  `/passive-cards`, `/passive-study`). Also `/profiles/new`, `/agents`,
+  `/passive-cards`, `/passive-study`, `/drill`). Also `/profiles/new`, `/agents`,
   `/lab` and `/wishlist` (admin).
 - Opening another profile's URL makes it the active profile. Unknown paths,
   profiles the user doesn't own and lessons or units that don't exist (or

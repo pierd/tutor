@@ -13,10 +13,14 @@ import { guideSchema, itemDetailsSchema } from "./ai/studyAi";
 import { languageLabel } from "./ai/translationAi";
 import { requireItem, requireProfile, requireUserId } from "./lib/auth";
 import { lessonOutlineValidator, seedCardValidator, seedItemValidator } from "./seeds/validators";
-import { coachFocusValidator, itemDetailsValidator, lessonGuideValidator } from "./schema";
+import { cardFixValidator, coachFocusValidator, itemDetailsValidator, lessonGuideValidator } from "./schema";
+import { addCardForItem, changeCard, deleteCard, profileCards } from "./cards";
+import { profileCardStats } from "./lib/cardStats";
+import { formHealth } from "./lib/formHealth";
+import { cardLine } from "./lib/text";
 import { addLessonContent, createUnit, nextLessonOrder } from "./units";
 import { canEdit, lessonItemIds, lessonRole, unitRole, userUnitAccess } from "./lib/scope";
-import { editItem } from "./sharing";
+import { cardEditTarget, editItem } from "./sharing";
 import { captureAiGeneration, captureAiToolSpan, createAiContext } from "./lib/posthogAi";
 import { profileUnits } from "./lib/order";
 import { startLessonStudy } from "./study";
@@ -174,7 +178,17 @@ async function focusContent(ctx: QueryCtx, profileId: Id<"profiles">, threadId: 
     const item = await ctx.db.get("items", focus.itemId);
     if (item === null || item.profileId !== profileId) return null;
     const { kind, key, text, gloss, notes, details } = item;
-    return `the item ${JSON.stringify({ kind, key, text, gloss, notes, details })}`;
+    const stats = await profileCardStats(ctx, profileId);
+    const cards = (await profileCards(ctx, profileId))
+      .filter((card) => card.itemIds.includes(item._id))
+      .slice(0, 120)
+      .map((card) => ({
+        cardId: card._id,
+        card: cardLine(card),
+        accepted: card.accepted,
+        learner: formHealth(stats.get(card._id)),
+      }));
+    return `the item ${JSON.stringify({ kind, key, text, gloss, notes, details })}\nIts practice cards (learner = how they do on it: new, weak, learning, known): ${JSON.stringify(cards)}`;
   }
   const lesson = await ctx.db.get("lessons", focus.lessonId);
   const role = lesson && (await lessonRole(ctx, lesson, profileId));
@@ -213,7 +227,7 @@ The learner is in the driver's seat. Work iteratively with them:
 - They can ask for changes; then make a new proposal. Proposals are shown to them as cards with Accept/Dismiss buttons. Nothing is created until they accept, so never say something was added.
 - Don't repeat the proposal's contents in your text; one or two sentences about it is enough.
 - Prefer extending the existing curriculum over duplicating it. Put a lesson in an existing unit (unitId) when it fits.
-- The learner can also ask about a word, phrase, grammar point or a lesson's study notes. Answer their questions directly. Only if they ask you to fix or change something, or agree to your suggested fix, propose the corrected version with proposeItemFix or proposeNotesFix; it's shown as a card they can apply. Change only what needs changing and keep the rest as it was.
+- The learner can also ask about a word, phrase, grammar point or a lesson's study notes. Answer their questions directly. Only if they ask you to fix or change something, or agree to your suggested fix, propose the corrected version with proposeItemFix or proposeNotesFix (or proposeCardFix for an item's practice cards: fix, remove or add cards); it's shown as a card they can apply. Change only what needs changing and keep the rest as it was.
 ${c.focus ? `\nThis conversation is about ${c.focus}\n` : ""}
 Current curriculum:
 ${curriculum}
@@ -297,6 +311,70 @@ export const respond = internalAction({
               context: aiContext,
               name: "propose_item_fix",
               input: { kind, key, ...input },
+              output,
+              latencyMs: Date.now() - started,
+            });
+            return output;
+          },
+        }),
+        proposeCardFix: createTool({
+          description:
+            "Propose changes to an item's practice cards: fix wrong cards, remove bad ones, add missing ones (e.g. a missing form). Use the cardIds from the conversation's item. For updates give only the fields that change.",
+          inputSchema: z.object({
+            kind: itemSchema.shape.kind,
+            key: z.string().describe("The item's existing key."),
+            summary: z.string().describe("What changes and why, one sentence in the base language."),
+            update: z
+              .array(
+                z.object({
+                  cardId: z.string(),
+                  prompt: z.string().optional(),
+                  cue: z.string().optional(),
+                  answer: z.string().optional(),
+                  accepted: z.array(z.string()).optional(),
+                }),
+              )
+              .default([]),
+            remove: z.array(z.string()).default([]),
+            add: z.array(cardSchema.omit({ itemKeys: true })).default([]),
+          }),
+          execute: async (_ctx, { kind, key, summary, update, remove, add }): Promise<{ proposalId: string; summary: string }> => {
+            const started = Date.now();
+            const item: Doc<"items"> | null = await ctx.runQuery(internal.coach.findItem, { profileId, kind, key });
+            if (item === null) throw new Error(`No ${kind} item with key "${key}"`);
+            const cards: {
+              cardId: Id<"cards">;
+              line: string;
+              card: { kind: "meaning" | "form"; prompt: string; cue: string | null; answer: string };
+            }[] = await ctx.runQuery(internal.coach.itemCards, { itemId: item._id });
+            const line = (cardId: string) => {
+              const card = cards.find((c) => c.cardId === cardId);
+              if (!card) throw new Error(`Card ${cardId} isn't one of "${item.text}"'s cards`);
+              return card;
+            };
+            const proposalId = await save({
+              kind: "cardFix",
+              itemId: item._id,
+              title: item.text,
+              summary,
+              update: update.map(({ cardId, ...change }) => {
+                const { card, line: was } = line(cardId);
+                const now = cardLine({
+                  kind: card.kind,
+                  prompt: change.prompt ?? card.prompt,
+                  cue: change.cue ?? card.cue,
+                  answer: change.answer ?? card.answer,
+                });
+                return { ...change, cardId: line(cardId).cardId, was, now };
+              }),
+              remove: remove.map((cardId) => ({ cardId: line(cardId).cardId, was: line(cardId).line })),
+              add: add.map((card) => ({ ...card, accepted: [...new Set([card.answer, ...card.accepted])] })),
+            });
+            const output = { proposalId, summary: `Proposed card changes for "${item.text}".` };
+            await captureAiToolSpan({
+              context: aiContext,
+              name: "propose_card_fix",
+              input: { kind, key, summary, update, remove, add },
               output,
               latencyMs: Date.now() - started,
             });
@@ -411,6 +489,7 @@ const proposalValidator = v.union(
     summary: v.string(),
     guide: lessonGuideValidator,
   }),
+  cardFixValidator,
 );
 
 type ProposalInput =
@@ -424,7 +503,23 @@ type ProposalInput =
       cards: { itemKeys: string[]; kind: "meaning" | "form"; prompt: string; cue?: string; answer: string; accepted: string[] }[];
     }
   | { kind: "unit"; title: string; description?: string; lessons: { title: string; description?: string; focus: string }[] }
-  | (typeof proposalValidator.type & { kind: "itemFix" | "guideFix" });
+  | (typeof proposalValidator.type & { kind: "itemFix" | "guideFix" | "cardFix" });
+
+// An item's cards, for checking a card fix's ids.
+export const itemCards = internalQuery({
+  args: { itemId: v.id("items") },
+  handler: async (ctx, { itemId }) => {
+    const item = await ctx.db.get("items", itemId);
+    if (item === null) return [];
+    return (await profileCards(ctx, item.profileId))
+      .filter((card) => card.itemIds.includes(itemId))
+      .map((card) => ({
+        cardId: card._id,
+        line: cardLine(card),
+        card: { kind: card.kind, prompt: card.prompt, cue: card.cue ?? null, answer: card.answer },
+      }));
+  },
+});
 
 export const findItem = internalQuery({
   args: { profileId: v.id("profiles"), kind: seedItemValidator.fields.kind, key: v.string() },
@@ -456,8 +551,34 @@ async function note(ctx: MutationCtx, threadId: string, text: string) {
 async function applyFix(
   ctx: MutationCtx,
   profileId: Id<"profiles">,
-  p: Extract<Doc<"proposals">["proposal"], { kind: "itemFix" | "guideFix" }>,
+  p: Extract<Doc<"proposals">["proposal"], { kind: "itemFix" | "guideFix" | "cardFix" }>,
 ) {
+  if (p.kind === "cardFix") {
+    const item = await ctx.db.get("items", p.itemId);
+    if (item === null || item.profileId !== profileId) throw new Error("Item not found");
+    const editable = async (cardId: Id<"cards">) => {
+      const card = await ctx.db.get("cards", cardId);
+      if (card === null || card.profileId !== profileId) return null; // already gone
+      const target = await cardEditTarget(ctx, card);
+      if (target === null) throw new Error("Only the unit's owner and editors can change its cards");
+      return target;
+    };
+    for (const u of p.update) {
+      const card = await editable(u.cardId);
+      if (card === null) continue;
+      const result = await changeCard(ctx, card, { prompt: u.prompt, cue: u.cue, answer: u.answer, accepted: u.accepted });
+      if ("problem" in result) throw new Error(`Card "${u.was}": ${result.problem}`);
+    }
+    for (const { cardId } of p.remove) {
+      const card = await editable(cardId);
+      if (card) await deleteCard(ctx, card);
+    }
+    for (const card of p.add) {
+      const result = await addCardForItem(ctx, item, card);
+      if ("problem" in result) throw new Error(`Card "${card.prompt}": ${result.problem}`);
+    }
+    return;
+  }
   if (p.kind === "itemFix") {
     const item = await ctx.db.get("items", p.itemId);
     if (item === null || item.profileId !== profileId) throw new Error("Item not found");
@@ -543,7 +664,7 @@ export const accept = mutation({
     await requireProfile(ctx, row.profileId);
     if (row.status !== "pending") return row.createdLessonId ?? null;
     const p = row.proposal;
-    if (p.kind === "itemFix" || p.kind === "guideFix") {
+    if (p.kind === "itemFix" || p.kind === "guideFix" || p.kind === "cardFix") {
       await applyFix(ctx, row.profileId, p);
       await ctx.db.patch("proposals", proposalId, { status: "accepted" });
       await note(ctx, row.threadId, `Learner applied the fix to "${p.title}"`);

@@ -160,6 +160,10 @@
     "passiveStudy": {
       "title": "Pasywna nauka",
       "description": "Każde słowo i zagadnienie gramatyczne z odmianą i przykładami, wyświetlane tak długo, by zdążyć przeczytać, w pętli. Nie wpływa na postępy."
+    },
+    "drill": {
+      "title": "Dryl",
+      "description": "Wszystkie wybrane formy (np. présent czasowników z działu), wpisywane, aż każdą odpowiesz dobrze."
     }
   },
   "cards": {
@@ -255,7 +259,9 @@
       "lessonAccepted": "Dodano lekcję „{{title}}”",
       "unitAccepted": "Dodano jednostkę „{{title}}”; jej lekcje są przygotowywane",
       "dismissed": "Odrzucono „{{title}}”"
-    }
+    },
+    "cardFix": "Zmiany w kartach",
+    "cardAccepted": "też poprawne: {{accepted}}"
   },
   "reading": {
     "intro": "Krótki tekst napisany do tej lekcji, z pytaniami. Powstaje raz i zostaje, dopóki nie poprosisz o nowy.",
@@ -395,5 +401,85 @@
     "add": "Dodaj",
     "inProfile": "Widoczna w profilu",
     "moveHint": "Po przeniesieniu postępy w jej słowach zostają w poprzednim profilu."
+  },
+  "drill": {
+    "intro": "Wybierz, co ćwiczyć. Pojawi się każda karta z zestawu; błędna wraca kilka kart później, a runda kończy się, gdy każdą odpowiesz dobrze.",
+    "what": "Co",
+    "kinds": {
+      "form": "Formy",
+      "meaning": "Znaczenia"
+    },
+    "lessons": "Lekcje",
+    "grammar": "Gramatyka",
+    "all": "Wszystko",
+    "inSet_one": "{{count}} karta w zestawie",
+    "inSet_few": "{{count}} karty w zestawie",
+    "inSet_many": "{{count}} kart w zestawie",
+    "inSet_other": "{{count}} karty w zestawie",
+    "weakCount_one": "{{count}}, którą ostatnio mylisz",
+    "weakCount_few": "{{count}}, które ostatnio mylisz",
+    "weakCount_many": "{{count}}, które ostatnio mylisz",
+    "weakCount_other": "{{count}}, które ostatnio mylisz",
+    "includeKnown_one": "Uwzględnij {{count}} formę, którą już znasz",
+    "includeKnown_few": "Uwzględnij {{count}} formy, które już znasz",
+    "includeKnown_many": "Uwzględnij {{count}} form, które już znasz",
+    "includeKnown_other": "Uwzględnij {{count}} formy, które już znasz",
+    "allKnown": "Znasz już wszystkie",
+    "start_one": "Start · {{count}} karta",
+    "start_few": "Start · {{count}} karty",
+    "start_many": "Start · {{count}} kart",
+    "start_other": "Start · {{count}} karty",
+    "left_one": "Została {{count}}",
+    "left_few": "Zostały {{count}}",
+    "left_many": "Zostało {{count}}",
+    "left_other": "Zostało {{count}}",
+    "correct": "Dobrze",
+    "errors": "Błędy",
+    "streak": "Seria",
+    "stop": "Zakończ",
+    "again": "Jeszcze raz — ta karta wcześniej sprawiła kłopot.",
+    "show": "Pokaż odpowiedź",
+    "firstTry": "dobrze za pierwszym razem",
+    "missed": "Błędne w tej rundzie",
+    "drillMissed_one": "Powtórz błędną kartę",
+    "drillMissed_few": "Powtórz {{count}} błędne karty",
+    "drillMissed_many": "Powtórz {{count}} błędnych kart",
+    "drillMissed_other": "Powtórz {{count}} błędne karty",
+    "newRound": "Nowa runda"
+  },
+  "cardEdit": {
+    "kinds": {
+      "form": "Uzupełnij lukę",
+      "meaning": "Znaczenie"
+    },
+    "formPrompt": "Zdanie z ___ w miejscu luki",
+    "meaningPrompt": "Znaczenie (w twoim języku)",
+    "cue": "Podpowiedź przy luce (np. bezokolicznik)",
+    "answer": "Odpowiedź",
+    "alsoAccepted": "Też poprawne (po przecinku)",
+    "gapRule": "Karta z luką potrzebuje dokładnie jednego ___ w zdaniu.",
+    "save": "Zapisz",
+    "cancel": "Anuluj",
+    "delete": "Usuń",
+    "confirmDelete": "Usunąć tę kartę?",
+    "cards_one": "{{count}} karta",
+    "cards_few": "{{count}} karty",
+    "cards_many": "{{count}} kart",
+    "cards_other": "{{count}} karty",
+    "edit": "Edytuj kartę",
+    "add": "Dodaj kartę",
+    "health": {
+      "new": "Jeszcze nie ćwiczona",
+      "weak": "Ostatnio błędnie",
+      "learning": "Coraz lepiej",
+      "known": "Znana"
+    },
+    "errors": {
+      "viewOnly": "Ta karta pochodzi z działu udostępnionego ci do podglądu — zmieniać ją mogą tylko właściciel i edytorzy.",
+      "duplicate": "Taka karta już istnieje.",
+      "invalid": "Karta jest niepoprawna: sprawdź zdanie i odpowiedź.",
+      "notFound": "Ta karta już nie istnieje.",
+      "generic": "Nie udało się zapisać karty."
+    }
   }
 }

@@ -1,3 +1,4 @@
+import { deleteCardStats } from "./lib/cardStats";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -323,6 +324,7 @@ async function syncStep(
     .paginate({ cursor: step.cursor, numItems: SYNC_CLEANUP_PER_STEP });
   for (const card of page.page) {
     if (card.sourceCardId && (await ctx.db.get("cards", card.sourceCardId)) === null) {
+      await deleteCardStats(ctx, card._id);
       await ctx.db.delete("cards", card._id);
     }
   }

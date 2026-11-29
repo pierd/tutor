@@ -5,10 +5,11 @@
 //   /p/<profileId>/units/<unitId>[/<mode>]  → everything in a unit
 //   /profiles/new, /agents, /lab (admin), /wishlist (admin)
 
-export type Mode = "flashcards" | "say" | "reading" | "sentences" | "passiveCards" | "passiveStudy";
+export type Mode = "flashcards" | "drill" | "say" | "reading" | "sentences" | "passiveCards" | "passiveStudy";
 
 const MODE_SLUGS: Record<Mode, string> = {
   flashcards: "flashcards",
+  drill: "drill",
   say: "say",
   reading: "reading",
   sentences: "sentences",

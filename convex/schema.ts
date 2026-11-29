@@ -46,6 +46,36 @@ export const lessonGuideValidator = v.object({
   ),
 });
 
+// Changes to an item's cards proposed by the coach, applied on accept. `was`
+// / `now`: the card as it reads before and after, for showing the change.
+export const cardFixValidator = v.object({
+  kind: v.literal("cardFix"),
+  itemId: v.id("items"),
+  title: v.string(), // the item's text
+  summary: v.string(),
+  update: v.array(
+    v.object({
+      cardId: v.id("cards"),
+      was: v.string(),
+      now: v.string(),
+      prompt: v.optional(v.string()),
+      cue: v.optional(v.string()),
+      answer: v.optional(v.string()),
+      accepted: v.optional(v.array(v.string())),
+    }),
+  ),
+  remove: v.array(v.object({ cardId: v.id("cards"), was: v.string() })),
+  add: v.array(
+    v.object({
+      kind: v.union(v.literal("meaning"), v.literal("form")),
+      prompt: v.string(),
+      cue: v.optional(v.string()),
+      answer: v.string(),
+      accepted: v.array(v.string()),
+    }),
+  ),
+});
+
 export const coachFocusValidator = v.union(
   v.object({ kind: v.literal("item"), itemId: v.id("items") }),
   v.object({ kind: v.literal("guide"), lessonId: v.id("lessons") }),
@@ -277,6 +307,7 @@ const schema = defineSchema({
         summary: v.string(),
         guide: lessonGuideValidator,
       }),
+      cardFixValidator,
     ),
     createdUnitId: v.optional(v.id("units")),
     createdLessonId: v.optional(v.id("lessons")),
@@ -287,6 +318,22 @@ const schema = defineSchema({
     key: v.string(),
     storageId: v.id("_storage"),
   }).index("by_key", ["key"]),
+
+  // How a profile does on one card (one form of a word, e.g. être · présent ·
+  // ils), so the drill can tell "nails je suis" from "misses ils sont".
+  // Written by card answers in every card mode; deleted with the card.
+  cardStats: defineTable({
+    profileId: v.id("profiles"),
+    cardId: v.id("cards"),
+    correct: v.number(),
+    incorrect: v.number(),
+    // Correct answers in a row (0 after a miss).
+    streak: v.number(),
+    lastAnsweredAt: v.number(),
+    lastCorrectAt: v.optional(v.number()),
+  })
+    .index("by_cardId", ["cardId"])
+    .index("by_profileId", ["profileId"]),
 
   // A unit of knowledge being learned, with its spaced-repetition state.
   items: defineTable({

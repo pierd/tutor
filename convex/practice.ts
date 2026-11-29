@@ -9,6 +9,7 @@ import { DEFAULT_STT_MODEL, ttsVoicesFor } from "./lib/voices";
 import { transcribe } from "./ai/voice";
 import { cachedSpeech } from "./tts";
 import { recordEvidence } from "./items";
+import { recordCardAnswer } from "./lib/cardStats";
 import { scopeArgs, scopeItemIds } from "./lib/scope";
 
 // Cheap practice modes built on ready-made cards: flashcards (multiple choice
@@ -107,6 +108,7 @@ export const drawCards = query({
       cue: card.cue,
       answer: card.answer,
       accepted: card.accepted,
+      itemIds: card.itemIds,
       options: shuffle([card.answer, ...distractors(card, pool, random)], random),
     }));
   },
@@ -150,6 +152,7 @@ export const answerCard = mutation({
     const card = await ctx.db.get("cards", cardId);
     if (card === null) throw new Error("Card not found");
     await requireProfile(ctx, card.profileId);
+    await recordCardAnswer(ctx, card, correct, Date.now());
     for (const itemId of card.itemIds) {
       const item = await ctx.db.get("items", itemId);
       if (item) {

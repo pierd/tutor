@@ -1,10 +1,18 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { checkTyped, normalize } from "../../convex/lib/text";
+import {
+  cardLine,
+  checkCardAnswer,
+  checkTyped,
+  normalize,
+} from "../../convex/lib/text";
+import { AskCoachButton } from "../coach/AskCoach";
+import { AccentBar } from "./AccentBar";
+import { EditCardButton } from "./CardEditor";
 import { track } from "../lib/posthog";
 import { CardPrompt, ListenButton, RoundSummary } from "./deck";
 import { useDeck, type DeckCard } from "./useDeck";
@@ -12,7 +20,17 @@ import { useDeck, type DeckCard } from "./useDeck";
 type Result = { correct: boolean; given: string; accentSlip: boolean };
 
 // Multiple choice or typed answers on ready-made cards. No AI involved.
-export function Flashcards({ profileId, lessonId, unitId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons">; unitId?: Id<"units"> }) {
+export function Flashcards({
+  profileId,
+  lessonId,
+  unitId,
+  targetLang,
+}: {
+  profileId: Id<"profiles">;
+  lessonId?: Id<"lessons">;
+  unitId?: Id<"units">;
+  targetLang: string;
+}) {
   const { t } = useTranslation();
   const { cards, newRound } = useDeck(profileId, lessonId, unitId);
   const [typed, setTyped] = useState(false);
@@ -21,7 +39,8 @@ export function Flashcards({ profileId, lessonId, unitId }: { profileId: Id<"pro
   const answerCard = useMutation(api.practice.answerCard);
 
   if (cards === null) return null;
-  if (cards.length === 0) return <p className="text-sm text-gray-500">{t("cards.empty")}</p>;
+  if (cards.length === 0)
+    return <p className="text-sm text-gray-500">{t("cards.empty")}</p>;
   if (index >= cards.length) {
     return (
       <RoundSummary
@@ -45,7 +64,12 @@ export function Flashcards({ profileId, lessonId, unitId }: { profileId: Id<"pro
       correct: result.correct,
       accent_slip: result.accentSlip,
     });
-    void answerCard({ cardId: card._id, correct: result.correct, mode: answerMode, given: result.given });
+    void answerCard({
+      cardId: card._id,
+      correct: result.correct,
+      mode: answerMode,
+      given: result.given,
+    });
   };
 
   return (
@@ -55,11 +79,22 @@ export function Flashcards({ profileId, lessonId, unitId }: { profileId: Id<"pro
           {index + 1} / {cards.length}
         </span>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={typed} onChange={(e) => setTyped(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={typed}
+            onChange={(e) => setTyped(e.target.checked)}
+          />
           {t("cards.typeAnswers")}
         </label>
       </div>
-      <FlashcardItem key={card._id} card={card} typed={typed} onAnswer={record} onNext={() => setIndex((i) => i + 1)} />
+      <FlashcardItem
+        key={card._id}
+        card={card}
+        typed={typed}
+        targetLang={targetLang}
+        onAnswer={record}
+        onNext={() => setIndex((i) => i + 1)}
+      />
     </div>
   );
 }
@@ -67,22 +102,31 @@ export function Flashcards({ profileId, lessonId, unitId }: { profileId: Id<"pro
 function FlashcardItem({
   card,
   typed,
+  targetLang,
   onAnswer,
   onNext,
 }: {
   card: DeckCard;
   typed: boolean;
+  targetLang: string;
   onAnswer: (result: Result) => void;
   onNext: () => void;
 }) {
   const { t } = useTranslation();
   const [result, setResult] = useState<Result | null>(null);
   const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const answer = (given: string) => {
     if (result) return;
-    const checked = checkTyped(card.accepted, given);
-    const r = { correct: checked.correct, given, accentSlip: checked.accentSlip };
+    const checked = typed
+      ? checkCardAnswer(card, given)
+      : checkTyped(card.accepted, given);
+    const r = {
+      correct: checked.correct,
+      given,
+      accentSlip: checked.accentSlip,
+    };
     setResult(r);
     onAnswer(r);
   };
@@ -101,33 +145,49 @@ function FlashcardItem({
 
       {typed ? (
         <form
-          className="flex gap-2"
+          className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (!result && text.trim()) answer(text);
           }}
         >
-          <input
-            autoFocus
-            value={text}
-            disabled={result !== null}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={t("lesson.typePlaceholder")}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            className="min-w-0 flex-1 rounded-lg border border-gray-300 px-4 py-2 text-lg outline-none focus:border-gray-900"
-          />
+          <div className="flex gap-2">
+            <input
+              ref={inputRef}
+              autoFocus
+              value={text}
+              disabled={result !== null}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={t("lesson.typePlaceholder")}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              className="min-w-0 flex-1 rounded-lg border border-gray-300 px-4 py-2 text-lg outline-none focus:border-gray-900"
+            />
+            {!result && (
+              <button
+                type="submit"
+                className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+              >
+                {t("lesson.check")}
+              </button>
+            )}
+          </div>
           {!result && (
-            <button type="submit" className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white">
-              {t("lesson.check")}
-            </button>
+            <AccentBar
+              lang={targetLang}
+              inputRef={inputRef}
+              value={text}
+              onChange={setText}
+            />
           )}
         </form>
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {card.options.map((option) => {
-            const isAnswer = card.accepted.some((a) => normalize(a) === normalize(option));
+            const isAnswer = card.accepted.some(
+              (a) => normalize(a) === normalize(option),
+            );
             const picked = result?.given === option;
             return (
               <button
@@ -157,7 +217,9 @@ function FlashcardItem({
             ) : (
               <XCircle size={18} className="text-red-600" />
             )}
-            <span className={result.correct ? "text-green-800" : "text-red-800"}>
+            <span
+              className={result.correct ? "text-green-800" : "text-red-800"}
+            >
               {result.correct
                 ? result.accentSlip
                   ? t("cards.accentSlip", { answer: card.answer })
@@ -166,9 +228,24 @@ function FlashcardItem({
             </span>
             <ListenButton cardId={card._id} />
           </div>
-          <button autoFocus onClick={onNext} className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white">
+          <button
+            autoFocus
+            onClick={onNext}
+            className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+          >
             {t("lesson.next")}
           </button>
+          <div className="flex basis-full flex-wrap gap-2">
+            <EditCardButton cardId={card._id} />
+            {card.itemIds[0] && (
+              <AskCoachButton
+                topic={{
+                  focus: { kind: "item", itemId: card.itemIds[0] },
+                  label: cardLine(card),
+                }}
+              />
+            )}
+          </div>
         </div>
       )}
     </div>

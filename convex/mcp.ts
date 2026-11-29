@@ -116,7 +116,7 @@ const tools: Tool<ToolCtx>[] = [
     name: "list_cards",
     title: "List flashcards",
     description:
-      "Flashcards of a lesson, an item or the whole profile.",
+      "Flashcards of a lesson, an item or the whole profile. A form card is one form of a word (e.g. être, présent, ils); `stats` says how the learner does on it (correct/incorrect answers, current streak, `health`: new, weak, learning or known), so weak forms can be spotted and drilled.",
     input: z.object({
       profileId,
       lessonId: lessonId.optional(),

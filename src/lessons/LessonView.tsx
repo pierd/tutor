@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { useQuery, useStableQuery } from "../lib/useQuery";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, BookOpen, Eye, Glasses, Layers, Loader2, Mic, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, BookOpen, Eye, Glasses, Layers, Loader2, Mic, Repeat, Sparkles, Users } from "lucide-react";
 import { useState } from "react";
 import { navigate } from "../lib/router";
 import { SharedBadge, ShareUnitDialog } from "./ShareUnit";
@@ -11,6 +11,7 @@ import { track } from "../lib/posthog";
 import { useMinuteClock } from "../lib/useMinuteClock";
 import { Link } from "../lib/Link";
 import { profilePath, type Mode } from "../lib/routes";
+import { Drill } from "./Drill";
 import { Flashcards } from "./Flashcards";
 import { ItemList } from "./ItemList";
 import { ProgressBar } from "./LessonNav";
@@ -23,6 +24,7 @@ import { TranslationLesson } from "./TranslationLesson";
 
 const MODES: { mode: Mode; icon: typeof Layers; ai: boolean }[] = [
   { mode: "flashcards", icon: Layers, ai: false },
+  { mode: "drill", icon: Repeat, ai: false },
   { mode: "say", icon: Mic, ai: false },
   { mode: "reading", icon: BookOpen, ai: true },
   { mode: "sentences", icon: Sparkles, ai: true },
@@ -163,7 +165,11 @@ export function LessonView({
             <ArrowLeft size={16} /> {t("modes.back")}
           </Link>
           {mode === "flashcards" ? (
-            <Flashcards profileId={profile._id} lessonId={lessonId} unitId={unitId} />
+            <Flashcards profileId={profile._id} lessonId={lessonId} unitId={unitId} targetLang={profile.targetLang} />
+          ) : mode === "drill" ? (
+            <Drill
+              key={lessonId ?? unitId ?? "everything"}
+              profileId={profile._id} lessonId={lessonId} unitId={unitId} targetLang={profile.targetLang} />
           ) : mode === "say" ? (
             <SayWord profileId={profile._id} lessonId={lessonId} unitId={unitId} />
           ) : mode === "passiveCards" ? (
