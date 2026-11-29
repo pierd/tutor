@@ -15,15 +15,17 @@ type ReadingDoc = NonNullable<FunctionReturnType<typeof api.reading.current>>;
 
 // A short text with tap-to-look-up words and comprehension questions. Every
 // text is kept: the learner can reopen earlier ones from the list below.
-export function Reading({ profile, lessonId }: { profile: Doc<"profiles">; lessonId?: Id<"lessons"> }) {
+export function Reading({ profile, lessonId, unitId }: { profile: Doc<"profiles">; lessonId?: Id<"lessons">; unitId?: Id<"units"> }) {
   const { t, i18n } = useTranslation();
   const current = useQuery(api.reading.current, {
     profileId: profile._id,
     lessonId,
+    unitId,
   });
   const history = useQuery(api.reading.history, {
     profileId: profile._id,
     lessonId,
+    unitId,
   });
   const [viewingId, setViewingId] = useState<Id<"readings"> | null>(null);
   const viewed = useQuery(api.reading.get, viewingId ? { readingId: viewingId } : "skip");
@@ -32,7 +34,7 @@ export function Reading({ profile, lessonId }: { profile: Doc<"profiles">; lesso
 
   const newText = () => {
     setViewingId(null);
-    void generate({ profileId: profile._id, lessonId, withImages }).then(() => {
+    void generate({ profileId: profile._id, lessonId, unitId, withImages }).then(() => {
       track("reading_generated", { with_images: withImages });
     });
   };

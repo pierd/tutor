@@ -26,10 +26,10 @@ function useRelativeDue(now: number) {
 
 // Items of a lesson (or all items), grouped by kind, with manual review.
 // Tapping an item shows its details (forms, examples).
-export function ItemList({ profileId, lessonId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons"> }) {
+export function ItemList({ profileId, lessonId, unitId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons">; unitId?: Id<"units"> }) {
   const { t } = useTranslation();
   const now = useMinuteClock();
-  const items = useQuery(api.items.list, { profileId, lessonId });
+  const items = useQuery(api.items.list, { profileId, lessonId, unitId });
   const review = useMutation(api.items.review);
   const relativeDue = useRelativeDue(now);
   const [expanded, setExpanded] = useState<Set<Id<"items">>>(new Set());

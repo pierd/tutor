@@ -31,7 +31,10 @@
     "addStarter": "+ Dodaj jednostkę startową „{{title}}”",
     "lab": "Laboratorium głosu",
     "wishlist": "Lista oczekujących",
-    "agents": "Agenci AI"
+    "agents": "Agenci AI",
+    "wholeUnit": "Cała jednostka · wszystkie jej lekcje",
+    "collapse": "Zwiń jednostkę",
+    "expand": "Rozwiń jednostkę"
   },
   "profile": {
     "setupTitle": "Utwórz swój pierwszy profil nauki",

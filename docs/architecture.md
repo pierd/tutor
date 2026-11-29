@@ -20,9 +20,9 @@ separate progress.
 | `profiles` | Language pair + goal. `baseLang` is also the language AI explanations/feedback should use. |
 | `userSettings` | Per user: `activeProfileId`, `uiLocale`. |
 | `units` / `lessons` | Curriculum per profile: ordered units containing ordered lessons. A unit has the learner's own `definitionOfDone` and is only closed by them. |
-| `lessonItems` | Many-to-many lesson ↔ item. Progress lives on items, so an item practised anywhere counts in every lesson containing it. Lesson progress = mean item strength + due count; unit = over the distinct items of its lessons (`units.tree`). The virtual **Everything** lesson covers all items. |
+| `lessonItems` | Many-to-many lesson ↔ item. Progress lives on items, so an item practised anywhere counts in every lesson containing it. Lesson progress = mean item strength + due count; unit = over the distinct items of its lessons (`units.tree`). The virtual **Everything** lesson covers all items; a **unit page** practises the distinct items of all its lessons. Practice functions take an optional `lessonId` or `unitId` (the "scope"; neither = Everything), resolved by `scopeItemIds` in `convex/lib/scope.ts`, which also checks the lesson/unit belongs to the profile. |
 | `cards` | Ready-made practice material for cheap modes: `meaning` (base-language gloss → target word) or `form` (prompt with `___` gap + `cue`, e.g. conjugation). Answering credits every item in `itemIds`. Created once (seed or AI lesson builder), then free to practise. |
-| `readings` | Reading comprehension text per lesson (absent `lessonId` = Everything): title, text, `glossary` (every word form → gloss, optional `itemKey`), questions (true/false or choice, `itemKeys`), cached read-aloud audio, `lastScore` + `lastAnswers`, optional `illustrations` (scene prompt per paragraph + image). All texts are kept as history (`reading.history`, `reading.get`). |
+| `readings` | Reading comprehension text per lesson or unit (`lessonId` / `unitId`; neither = Everything): title, text, `glossary` (every word form → gloss, optional `itemKey`), questions (true/false or choice, `itemKeys`), cached read-aloud audio, `lastScore` + `lastAnswers`, optional `illustrations` (scene prompt per paragraph + image). All texts are kept as history (`reading.history`, `reading.get`). |
 | `coachThreads` | One row per coach conversation (`@convex-dev/agent` thread): `title`, optional `focus` (the item or lesson notes it's about). |
 | `proposals` | Lessons (full items + cards) or unit outlines the coach proposed in chat; `pending → accepted/dismissed`. Content is created only on accept. |
 | `ttsCache` | Rendered pronunciations keyed by `model|voice|text`. |
@@ -31,7 +31,7 @@ separate progress.
 | `users` | Convex Auth's table plus `approvedAt`. Sign-up only puts a user on the **wishlist**; until an admin approves them (`convex/wishlist.ts`, "Wishlist" in the admin nav) they only see a waiting page. Admins always have access. New sign-ups email the owner (`convex/notifications.ts`, scheduled from `newUser` in `convex/lib/accounts.ts`). Sign-in: password or Google. `convex/lib/accounts.ts` replaces Convex Auth's `createOrUpdateUser` (so `afterUserCreatedOrUpdated` is **not** called; put new-user side effects in `newUser`). A Google sign-in with a Google-verified email joins the one existing user with that email; if that user's email was never verified (every password account), its password login and sessions are deleted. A password sign-up for a taken email is refused. Emails are stored and compared lowercase (`normalizeEmail`), including the password login key (older accounts were migrated in November 2026). Tests: `convex/accounts.test.ts`. |
 | `roles` | Admin role per user. Granted only from the CLI to an existing account: `npx convex run admin:grant '{"email":"…"}'` (`admin:revoke` to undo). |
 | `recordings` | Learner audio in file storage, owned by a user; upload via `convex/recordings.ts`, actions check ownership with `recordings.getOwned`. |
-| `exercises` | Translation challenge queue: one generated sentence (`prompt` in base language, accepted `answers`, `itemIds`, pre-rendered TTS of the model answer). Status `generating → ready → answered` (or `skipped`/`failed`). One pending exercise per profile. |
+| `exercises` | Translation challenge queue: one generated sentence (`prompt` in base language, accepted `answers`, `itemIds`, pre-rendered TTS of the model answer). Status `generating → ready → answered` (or `skipped`/`failed`). One pending exercise per profile and scope (`lessonId` / `unitId`, neither = Everything). |
 | `attempts` | An answer to an exercise (`speech` transcript or `text`), with verdict, minimal correction, feedback, per-item outcome (`correct`/`incorrect`/`inaudible`), mistakes, `contested`. |
 | `mistakes` | Recurring error patterns (`pattern` tag like `aux:avoir-for-etre`), counted, optionally linked to an item. Write via `recordMistake`. |
 
@@ -179,9 +179,10 @@ Tests: `npm test` (`convex/mcp.test.ts`, convex-test).
 
 ### Translation challenge (`convex/translation.ts`, `src/lessons/TranslationLesson.tsx`)
 
-1. `translation.next({ profileId, lessonId? })` returns the pending exercise for
-   that lesson or creates one. In a lesson it picks due items then the least
-   recently reviewed lesson items (never new items). In Everything it picks up to
+1. `translation.next({ profileId, lessonId?, unitId? })` returns the pending
+   exercise for that lesson or unit or creates one. In a lesson or unit it
+   picks due items then the least recently reviewed of its items (never new
+   items). In Everything it picks up to
    2 due items (previously reviewed first, then new ones shuffled) and decides
    whether the AI may introduce one new item (no targets, or few targets and
    ≥80% recent accuracy). Empty profiles bootstrap this way for any language
@@ -237,14 +238,21 @@ in-app. Use `Link` for anything that changes page, so it can be opened in a
 new tab.
 
 - `/` redirects to the active profile. `/p/<profileId>` is Everything,
-  `/p/<profileId>/lessons/<lessonId>` a lesson, and a practice mode is a
+  `/p/<profileId>/lessons/<lessonId>` a lesson,
+  `/p/<profileId>/units/<unitId>` a whole unit, and a practice mode is a
   further segment (`/flashcards`, `/say`, `/reading`, `/sentences`,
   `/passive-cards`, `/passive-study`). Also `/profiles/new`, `/agents`,
   `/lab` and `/wishlist` (admin).
 - Opening another profile's URL makes it the active profile. Unknown paths,
-  profiles the user doesn't own and lessons that don't exist (or belong to
-  another profile) redirect to a valid page; `units.getLesson` takes a plain
-  string and returns null for those instead of throwing.
+  profiles the user doesn't own and lessons or units that don't exist (or
+  belong to another profile) redirect to a valid page; `units.getLesson` and
+  `units.getUnit` take a plain string and return null for those instead of
+  throwing.
+- In the left panel (`src/lessons/LessonNav.tsx`) a unit's header opens the
+  unit page and its chevron collapses the unit. Collapsed units are
+  remembered per profile in `localStorage` (`tutor.collapsedUnits.<profileId>`);
+  without a choice, closed units start collapsed. A collapsed unit still shows
+  the lesson that's open and its due count.
 - The coach panel is not in the URL (it overlays whatever page is open).
 - GitHub Pages has no SPA fallback, so `npm run build` copies `index.html` to
   `404.html`, which Pages serves for deep links. PostHog records a pageview

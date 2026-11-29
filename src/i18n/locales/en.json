@@ -29,7 +29,10 @@
     "addStarter": "+ Add starter unit “{{title}}”",
     "lab": "Voice lab",
     "wishlist": "Wishlist",
-    "agents": "AI agents"
+    "agents": "AI agents",
+    "wholeUnit": "Whole unit · all its lessons",
+    "collapse": "Collapse unit",
+    "expand": "Expand unit"
   },
   "profile": {
     "setupTitle": "Create your first learning profile",

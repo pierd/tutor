@@ -30,9 +30,9 @@ function words(item: Doc<"items">) {
 
 // Passive learning: each item's study details in turn, shown long enough to
 // read, in a loop. Nothing is graded or recorded.
-export function PassiveStudy({ profileId, lessonId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons"> }) {
+export function PassiveStudy({ profileId, lessonId, unitId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons">; unitId?: Id<"units"> }) {
   const { t } = useTranslation();
-  const all = useQuery(api.items.list, { profileId, lessonId });
+  const all = useQuery(api.items.list, { profileId, lessonId, unitId });
   const items = useMemo(() => all?.filter((item) => !item.suspended), [all]);
 
   return (

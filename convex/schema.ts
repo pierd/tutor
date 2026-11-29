@@ -141,11 +141,12 @@ const schema = defineSchema({
     .index("by_profileId", ["profileId"])
     .index("by_profileId_and_prompt", ["profileId", "prompt"]),
 
-  // Reading comprehension: a generated text per lesson (absent lessonId =
+  // Reading comprehension: a generated text per lesson or unit (neither =
   // Everything), reused until the learner asks for a new one.
   readings: defineTable({
     profileId: v.id("profiles"),
     lessonId: v.optional(v.id("lessons")),
+    unitId: v.optional(v.id("units")),
     status: v.union(v.literal("generating"), v.literal("ready"), v.literal("failed")),
     title: v.optional(v.string()),
     text: v.optional(v.string()),
@@ -309,8 +310,10 @@ const schema = defineSchema({
   // keeps one pending exercise per profile so "next" is instant.
   exercises: defineTable({
     profileId: v.id("profiles"),
-    // Absent = the "Everything" lesson (all items, may introduce new ones).
+    // Lesson or unit practised; neither = Everything (all items, may
+    // introduce new ones).
     lessonId: v.optional(v.id("lessons")),
+    unitId: v.optional(v.id("units")),
     status: v.union(
       v.literal("generating"),
       v.literal("ready"),

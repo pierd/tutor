@@ -30,7 +30,10 @@
     "addStarter": "+ Añadir unidad inicial «{{title}}»",
     "lab": "Laboratorio de voz",
     "wishlist": "Lista de espera",
-    "agents": "Agentes de IA"
+    "agents": "Agentes de IA",
+    "wholeUnit": "Unidad completa · todas sus lecciones",
+    "collapse": "Contraer unidad",
+    "expand": "Expandir unidad"
   },
   "profile": {
     "setupTitle": "Crea tu primer perfil de aprendizaje",

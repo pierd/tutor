@@ -8,7 +8,7 @@ import { matchesSpoken, normalize, spokenText } from "./lib/text";
 import { DEFAULT_STT_MODEL, ttsVoicesFor } from "./lib/voices";
 import { speak, transcribe } from "./ai/voice";
 import { recordEvidence } from "./items";
-import { lessonItemIds } from "./units";
+import { scopeArgs, scopeItemIds } from "./lib/scope";
 
 // Cheap practice modes built on ready-made cards: flashcards (multiple choice
 // or typed) and "say the word". No LLM calls; speech costs one transcription.
@@ -51,27 +51,26 @@ function distractors(card: Doc<"cards">, pool: Doc<"cards">[], random: () => num
   return options;
 }
 
-// A batch of cards for a lesson (or everything): cards of due items first,
+// A batch of cards for a lesson, a unit or everything: cards of due items first,
 // then weaker items; at most two cards per item for variety.
 export const drawCards = query({
   args: {
     profileId: v.id("profiles"),
-    lessonId: v.optional(v.id("lessons")),
+    ...scopeArgs,
     now: v.number(),
     seed: v.number(),
     count: v.optional(v.number()),
   },
-  handler: async (ctx, { profileId, lessonId, now, seed, count = 10 }) => {
+  handler: async (ctx, { profileId, now, seed, count = 10, ...scope }) => {
     await requireProfile(ctx, profileId);
     const allCards = await ctx.db
       .query("cards")
       .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
       .take(MAX_CARDS_SCANNED);
     let pool = allCards;
-    if (lessonId) {
-      const lesson = await ctx.db.get("lessons", lessonId);
-      if (lesson === null || lesson.profileId !== profileId) throw new Error("Lesson not found");
-      const ids = new Set(await lessonItemIds(ctx, lessonId));
+    const scoped = await scopeItemIds(ctx, profileId, scope);
+    if (scoped) {
+      const ids = new Set(scoped);
       pool = allCards.filter((card) => card.itemIds.some((id) => ids.has(id)));
     }
     const itemIds = [...new Set(pool.flatMap((card) => card.itemIds))];
@@ -112,20 +111,19 @@ export const drawCards = query({
   },
 });
 
-// Every card of a lesson (or everything) for passive viewing, in creation
+// Every card of a lesson, a unit or everything for passive viewing, in creation
 // order; the client shuffles. Read-only: watching records no evidence.
 export const allCards = query({
-  args: { profileId: v.id("profiles"), lessonId: v.optional(v.id("lessons")) },
-  handler: async (ctx, { profileId, lessonId }) => {
+  args: { profileId: v.id("profiles"), ...scopeArgs },
+  handler: async (ctx, { profileId, ...scope }) => {
     await requireProfile(ctx, profileId);
     let cards = await ctx.db
       .query("cards")
       .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
       .take(MAX_CARDS_SCANNED);
-    if (lessonId) {
-      const lesson = await ctx.db.get("lessons", lessonId);
-      if (lesson === null || lesson.profileId !== profileId) throw new Error("Lesson not found");
-      const ids = new Set(await lessonItemIds(ctx, lessonId));
+    const scoped = await scopeItemIds(ctx, profileId, scope);
+    if (scoped) {
+      const ids = new Set(scoped);
       cards = cards.filter((card) => card.itemIds.some((id) => ids.has(id)));
     }
     const itemIds = [...new Set(cards.flatMap((card) => card.itemIds))];

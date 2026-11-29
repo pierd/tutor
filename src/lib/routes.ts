@@ -2,6 +2,7 @@
 //   /                                   → redirects to the active profile
 //   /p/<profileId>[/<mode>]             → Everything (optionally a practice mode)
 //   /p/<profileId>/lessons/<lessonId>[/<mode>]
+//   /p/<profileId>/units/<unitId>[/<mode>]  → everything in a unit
 //   /profiles/new, /agents, /lab (admin), /wishlist (admin)
 
 export type Mode = "flashcards" | "say" | "reading" | "sentences" | "passiveCards" | "passiveStudy";
@@ -20,7 +21,7 @@ const modeFromSlug = (slug: string | undefined): Mode | undefined =>
 
 export type Route =
   | { kind: "home" }
-  | { kind: "profile"; profileId: string; lessonId?: string; mode?: Mode }
+  | { kind: "profile"; profileId: string; lessonId?: string; unitId?: string; mode?: Mode }
   | { kind: "newProfile" }
   | { kind: "agents" }
   | { kind: "lab" }
@@ -40,17 +41,24 @@ export function parseRoute(path: string): Route {
     const [, profileId, ...rest] = parts;
     if (rest.length === 0) return { kind: "profile", profileId };
     if (rest.length === 1 && modeFromSlug(rest[0])) return { kind: "profile", profileId, mode: modeFromSlug(rest[0]) };
-    if (rest[0] === "lessons" && rest[1] && rest.length <= 3) {
+    if ((rest[0] === "lessons" || rest[0] === "units") && rest[1] && rest.length <= 3) {
       const mode = modeFromSlug(rest[2]);
-      if (rest[2] === undefined || mode) return { kind: "profile", profileId, lessonId: rest[1], mode };
+      if (rest[2] === undefined || mode) {
+        const scope = rest[0] === "lessons" ? { lessonId: rest[1] } : { unitId: rest[1] };
+        return { kind: "profile", profileId, ...scope, mode };
+      }
     }
   }
   return { kind: "notFound" };
 }
 
-export function profilePath(profileId: string, lessonId?: string, mode?: Mode): string {
+// A lesson or a unit; neither is Everything.
+export type PathScope = { lessonId?: string; unitId?: string };
+
+export function profilePath(profileId: string, scope: PathScope = {}, mode?: Mode): string {
   let path = `/p/${encodeURIComponent(profileId)}`;
-  if (lessonId) path += `/lessons/${encodeURIComponent(lessonId)}`;
+  if (scope.lessonId) path += `/lessons/${encodeURIComponent(scope.lessonId)}`;
+  else if (scope.unitId) path += `/units/${encodeURIComponent(scope.unitId)}`;
   if (mode) path += `/${MODE_SLUGS[mode]}`;
   return path;
 }

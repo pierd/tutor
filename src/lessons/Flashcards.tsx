@@ -12,9 +12,9 @@ import { useDeck, type DeckCard } from "./useDeck";
 type Result = { correct: boolean; given: string; accentSlip: boolean };
 
 // Multiple choice or typed answers on ready-made cards. No AI involved.
-export function Flashcards({ profileId, lessonId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons"> }) {
+export function Flashcards({ profileId, lessonId, unitId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons">; unitId?: Id<"units"> }) {
   const { t } = useTranslation();
-  const { cards, newRound } = useDeck(profileId, lessonId);
+  const { cards, newRound } = useDeck(profileId, lessonId, unitId);
   const [typed, setTyped] = useState(false);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);

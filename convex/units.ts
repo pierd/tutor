@@ -5,14 +5,14 @@ import { v } from "convex/values";
 import { requireProfile, requireUserId } from "./lib/auth";
 import { strength } from "./lib/srs";
 import { upsertItem } from "./items";
+import { lessonItemIds, MAX_LESSONS_PER_UNIT } from "./lib/scope";
 import { FR_ES } from "./seeds/frEs";
 import type { SeedLesson, StarterUnit } from "./seeds/types";
 
 const STARTER_UNITS: StarterUnit[] = [FR_ES];
 
+export { lessonItemIds, MAX_LESSONS_PER_UNIT } from "./lib/scope";
 export const MAX_UNITS = 100;
-export const MAX_LESSONS_PER_UNIT = 100;
-const MAX_ITEMS_PER_LESSON = 500;
 export const MAX_ITEMS_PER_PROFILE = 2000;
 
 // ---- Writing content --------------------------------------------------------
@@ -178,13 +178,6 @@ function summarize(items: Doc<"items">[], now: number): Progress {
   };
 }
 
-export async function lessonItemIds(ctx: QueryCtx, lessonId: Id<"lessons">) {
-  const links = await ctx.db
-    .query("lessonItems")
-    .withIndex("by_lessonId_and_itemId", (q) => q.eq("lessonId", lessonId))
-    .take(MAX_ITEMS_PER_LESSON);
-  return links.map((link) => link.itemId);
-}
 
 // Units with their lessons, each with aggregated item progress. A unit's
 // progress covers the distinct items of all its lessons.
@@ -250,5 +243,19 @@ export const getLesson = query({
     if (profile?.userId !== userId) return null;
     const unit = await ctx.db.get("units", lesson.unitId);
     return { ...lesson, unitTitle: unit?.title ?? "" };
+  },
+});
+
+// Like getLesson, for a unit page.
+export const getUnit = query({
+  args: { unitId: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const unitId = ctx.db.normalizeId("units", args.unitId);
+    const unit = unitId && (await ctx.db.get("units", unitId));
+    if (!unit) return null;
+    const profile = await ctx.db.get("profiles", unit.profileId);
+    if (profile?.userId !== userId) return null;
+    return unit;
   },
 });

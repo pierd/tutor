@@ -12,9 +12,9 @@ import { useDeck, type DeckCard } from "./useDeck";
 
 // Say the word (or the filled-in phrase) out loud. One transcription per
 // answer, checked locally; the learner can overrule a mis-hearing.
-export function SayWord({ profileId, lessonId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons"> }) {
+export function SayWord({ profileId, lessonId, unitId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons">; unitId?: Id<"units"> }) {
   const { t } = useTranslation();
-  const { cards, newRound } = useDeck(profileId, lessonId);
+  const { cards, newRound } = useDeck(profileId, lessonId, unitId);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
   const answerCard = useMutation(api.practice.answerCard);

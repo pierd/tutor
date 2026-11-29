@@ -8,7 +8,7 @@ export type DeckCard = FunctionReturnType<typeof api.practice.drawCards>[number]
 
 // Draws one batch of cards per round. Fetched once (not subscribed) so the
 // deck doesn't reshuffle while the learner answers.
-export function useDeck(profileId: Id<"profiles">, lessonId?: Id<"lessons">) {
+export function useDeck(profileId: Id<"profiles">, lessonId?: Id<"lessons">, unitId?: Id<"units">) {
   const convex = useConvex();
   const [cards, setCards] = useState<DeckCard[] | null>(null);
   const [round, setRound] = useState(0);
@@ -19,6 +19,7 @@ export function useDeck(profileId: Id<"profiles">, lessonId?: Id<"lessons">) {
       .query(api.practice.drawCards, {
         profileId,
         lessonId,
+        unitId,
         now: Date.now(),
         seed: Math.floor(Math.random() * 2 ** 31),
       })
@@ -26,7 +27,7 @@ export function useDeck(profileId: Id<"profiles">, lessonId?: Id<"lessons">) {
     return () => {
       cancelled = true;
     };
-  }, [convex, profileId, lessonId, round]);
+  }, [convex, profileId, lessonId, unitId, round]);
 
   const newRound = useCallback(() => {
     setCards(null);

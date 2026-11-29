@@ -19,7 +19,7 @@ const TIMINGS: Record<Speed, [prompt: number, answer: number]> = {
 
 // Passive flashcards: every card of the lesson, prompt then answer
 // (optionally read aloud), in a loop. Nothing is graded or recorded.
-export function PassiveCards({ profileId, lessonId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons"> }) {
+export function PassiveCards({ profileId, lessonId, unitId }: { profileId: Id<"profiles">; lessonId?: Id<"lessons">; unitId?: Id<"units"> }) {
   const { t } = useTranslation();
   const convex = useConvex();
   const pronounce = useAction(api.practice.pronounce);
@@ -30,11 +30,11 @@ export function PassiveCards({ profileId, lessonId }: { profileId: Id<"profiles"
   // Fetched once: cards don't change while watching.
   useEffect(() => {
     let cancelled = false;
-    void convex.query(api.practice.allCards, { profileId, lessonId }).then((all) => !cancelled && setCards(all));
+    void convex.query(api.practice.allCards, { profileId, lessonId, unitId }).then((all) => !cancelled && setCards(all));
     return () => {
       cancelled = true;
     };
-  }, [convex, profileId, lessonId]);
+  }, [convex, profileId, lessonId, unitId]);
 
   return (
     <Slideshow

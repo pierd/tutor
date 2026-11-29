@@ -22,7 +22,7 @@ const primary = `${buttonClass} bg-gray-900 text-white hover:bg-gray-800`;
 const secondary = `${buttonClass} border border-gray-300 bg-white text-gray-700 hover:bg-gray-100`;
 const quiet = `${buttonClass} text-gray-500 hover:bg-gray-100 hover:text-gray-900`;
 
-export function TranslationLesson({ profile, lessonId }: { profile: Doc<"profiles">; lessonId?: Id<"lessons"> }) {
+export function TranslationLesson({ profile, lessonId, unitId }: { profile: Doc<"profiles">; lessonId?: Id<"lessons">; unitId?: Id<"units"> }) {
   const { t } = useTranslation();
   const next = useMutation(api.translation.next);
   const skip = useMutation(api.translation.skip);
@@ -30,10 +30,10 @@ export function TranslationLesson({ profile, lessonId }: { profile: Doc<"profile
   const exercise = useQuery(api.translation.get, exerciseId ? { exerciseId } : "skip");
 
   useEffect(() => {
-    void next({ profileId: profile._id, lessonId }).then(setExerciseId);
-  }, [next, profile._id, lessonId]);
+    void next({ profileId: profile._id, lessonId, unitId }).then(setExerciseId);
+  }, [next, profile._id, lessonId, unitId]);
 
-  const goNext = () => void next({ profileId: profile._id, lessonId }).then(setExerciseId);
+  const goNext = () => void next({ profileId: profile._id, lessonId, unitId }).then(setExerciseId);
   const doSkip = () => exerciseId && void skip({ exerciseId }).then(setExerciseId);
 
   return (
@@ -59,7 +59,7 @@ export function TranslationLesson({ profile, lessonId }: { profile: Doc<"profile
           onSkip={doSkip}
         />
       )}
-      <SentenceHistory profileId={profile._id} lessonId={lessonId} currentId={exerciseId} />
+      <SentenceHistory profileId={profile._id} lessonId={lessonId} unitId={unitId} currentId={exerciseId} />
     </div>
   );
 }
@@ -68,14 +68,16 @@ export function TranslationLesson({ profile, lessonId }: { profile: Doc<"profile
 function SentenceHistory({
   profileId,
   lessonId,
+  unitId,
   currentId,
 }: {
   profileId: Id<"profiles">;
   lessonId?: Id<"lessons">;
+  unitId?: Id<"units">;
   currentId: Id<"exercises"> | null;
 }) {
   const { t } = useTranslation();
-  const history = useQuery(api.translation.history, { profileId, lessonId });
+  const history = useQuery(api.translation.history, { profileId, lessonId, unitId });
   const rows = (history ?? []).filter((row) => row._id !== currentId);
   if (rows.length === 0) return null;
   return (

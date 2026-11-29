@@ -8,7 +8,7 @@ import { ttsVoicesFor } from "./lib/voices";
 import { speak } from "./ai/voice";
 import { drawIllustration, generateReading } from "./ai/readingAi";
 import { recordEvidence } from "./items";
-import { lessonItemIds } from "./units";
+import { sameScope, scopeArgs, scopeItemIds, scopeTitle, type Scope } from "./lib/scope";
 import { createAiContext } from "./lib/posthogAi";
 
 // Reading comprehension: one AI-written text per lesson, reused until the
@@ -17,13 +17,13 @@ import { createAiContext } from "./lib/posthogAi";
 
 const MAX_TARGETS = 25;
 
-async function readingsFor(ctx: QueryCtx, profileId: Id<"profiles">, lessonId?: Id<"lessons">) {
+async function readingsFor(ctx: QueryCtx, profileId: Id<"profiles">, scope: Scope) {
   const rows = await ctx.db
     .query("readings")
     .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
     .order("desc")
     .take(100);
-  return rows.filter((r) => r.lessonId === lessonId);
+  return rows.filter((r) => sameScope(r, scope));
 }
 
 async function withUrls(ctx: QueryCtx, reading: Doc<"readings">) {
@@ -43,10 +43,10 @@ async function withUrls(ctx: QueryCtx, reading: Doc<"readings">) {
 
 // The newest text for the lesson (or the one being generated).
 export const current = query({
-  args: { profileId: v.id("profiles"), lessonId: v.optional(v.id("lessons")) },
-  handler: async (ctx, { profileId, lessonId }) => {
+  args: { profileId: v.id("profiles"), ...scopeArgs },
+  handler: async (ctx, { profileId, lessonId, unitId }) => {
     await requireProfile(ctx, profileId);
-    const [latest] = await readingsFor(ctx, profileId, lessonId);
+    const [latest] = await readingsFor(ctx, profileId, { lessonId, unitId });
     return latest ? await withUrls(ctx, latest) : null;
   },
 });
@@ -63,10 +63,10 @@ export const get = query({
 
 // Earlier texts for the lesson, newest first, to revisit.
 export const history = query({
-  args: { profileId: v.id("profiles"), lessonId: v.optional(v.id("lessons")) },
-  handler: async (ctx, { profileId, lessonId }) => {
+  args: { profileId: v.id("profiles"), ...scopeArgs },
+  handler: async (ctx, { profileId, lessonId, unitId }) => {
     await requireProfile(ctx, profileId);
-    const rows = await readingsFor(ctx, profileId, lessonId);
+    const rows = await readingsFor(ctx, profileId, { lessonId, unitId });
     return rows
       .filter((r) => r.status === "ready")
       .map((r) => ({
@@ -80,18 +80,16 @@ export const history = query({
 });
 
 export const generate = mutation({
-  args: { profileId: v.id("profiles"), lessonId: v.optional(v.id("lessons")), withImages: v.optional(v.boolean()) },
-  handler: async (ctx, { profileId, lessonId, withImages }) => {
+  args: { profileId: v.id("profiles"), ...scopeArgs, withImages: v.optional(v.boolean()) },
+  handler: async (ctx, { profileId, lessonId, unitId, withImages }) => {
     await requireProfile(ctx, profileId);
-    if (lessonId) {
-      const lesson = await ctx.db.get("lessons", lessonId);
-      if (lesson === null || lesson.profileId !== profileId) throw new Error("Lesson not found");
-    }
-    const [latest] = await readingsFor(ctx, profileId, lessonId);
+    await scopeItemIds(ctx, profileId, { lessonId, unitId });
+    const [latest] = await readingsFor(ctx, profileId, { lessonId, unitId });
     if (latest?.status === "generating") return latest._id;
     const readingId = await ctx.db.insert("readings", {
       profileId,
       lessonId,
+      unitId,
       status: "generating",
       glossary: [],
       questions: [],
@@ -113,12 +111,13 @@ export const writeContext = internalQuery({
       .query("items")
       .withIndex("by_profileId_and_kind_and_key", (q) => q.eq("profileId", profile._id))
       .take(500);
+    const scope = { lessonId: reading.lessonId, unitId: reading.unitId };
+    const scoped = await scopeItemIds(ctx, profile._id, scope);
+    const lessonTitle = await scopeTitle(ctx, scope);
     let targets: Doc<"items">[];
-    let lessonTitle: string | undefined;
-    if (reading.lessonId) {
-      const ids = new Set(await lessonItemIds(ctx, reading.lessonId));
+    if (scoped) {
+      const ids = new Set(scoped);
       targets = all.filter((item) => ids.has(item._id));
-      lessonTitle = (await ctx.db.get("lessons", reading.lessonId))?.title;
     } else {
       // Everything: what's due or weakest among practised items.
       targets = all.filter((item) => item.reps > 0 || item.lapses > 0).sort((a, b) => a.due - b.due);
@@ -128,7 +127,7 @@ export const writeContext = internalQuery({
       .sort((a, b) => b.intervalDays - a.intervalDays)
       .slice(0, 40)
       .map((item) => item.text);
-    const earlier = (await readingsFor(ctx, profile._id, reading.lessonId))
+    const earlier = (await readingsFor(ctx, profile._id, scope))
       .flatMap((r) => (r.title ? [r.title] : []))
       .slice(0, 10);
     return {

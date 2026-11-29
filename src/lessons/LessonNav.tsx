@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery, useStableQuery } from "../lib/useQuery";
 import { useTranslation } from "react-i18next";
-import { Bot, FlaskConical, Layers, Loader2, Users } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, FlaskConical, Layers, Loader2, Users } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import { AskCoachButton } from "../coach/AskCoach";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
@@ -12,6 +13,7 @@ import { profilePath } from "../lib/routes";
 export type Selection =
   | { kind: "everything" }
   | { kind: "lesson"; lessonId: Id<"lessons"> }
+  | { kind: "unit"; unitId: Id<"units"> }
   | { kind: "agents" }
   | { kind: "lab" }
   | { kind: "wishlist" };
@@ -49,7 +51,7 @@ function Row({
     <Link
       to={to}
       aria-current={active ? "page" : undefined}
-      className={`block w-full rounded-lg px-3 py-2 text-left transition-colors ${indent ? "pl-5" : ""} ${
+      className={`block rounded-lg px-3 py-2 text-left transition-colors ${indent ? "ml-6" : "w-full"} ${
         active ? "bg-gray-900 text-white" : "text-gray-800 hover:bg-gray-100"
       }`}
     >
@@ -70,6 +72,30 @@ function Row({
   );
 }
 
+// Which units the learner collapsed (or expanded), per profile, in this
+// browser. Units without a choice start collapsed once closed.
+function useCollapsedUnits(profileId: string) {
+  const key = `tutor.collapsedUnits.${profileId}`;
+  const [choices, setChoices] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, boolean>;
+    } catch {
+      return {};
+    }
+  });
+  const isCollapsed = (unit: { _id: string; closedAt?: number }) => choices[unit._id] ?? unit.closedAt !== undefined;
+  const toggle = (unit: { _id: string; closedAt?: number }) => {
+    const next = { ...choices, [unit._id]: !isCollapsed(unit) };
+    setChoices(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Not remembered; still toggles for this visit.
+    }
+  };
+  return { isCollapsed, toggle };
+}
+
 export function LessonNav({
   profile,
   selection,
@@ -84,6 +110,7 @@ export function LessonNav({
   const tree = useStableQuery(api.units.tree, { profileId: profile._id, now });
   const starter = useQuery(api.units.starterUnitFor, { profileId: profile._id });
   const addStarter = useMutation(api.units.addStarterUnit);
+  const { isCollapsed, toggle } = useCollapsedUnits(profile._id);
 
   if (tree === undefined) return null;
 
@@ -95,28 +122,63 @@ export function LessonNav({
         active={selection.kind === "everything"}
         to={profilePath(profile._id)}
       />
-      {tree.units.map((unit) => (
-        <div key={unit._id} className="space-y-1">
-          <div className="px-3">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
-              <Layers size={12} /> <span className="truncate">{unit.title}</span>
-              <span className="ml-auto font-normal normal-case">{Math.round(unit.progress.strength * 100)}%</span>
+      {tree.units.map((unit) => {
+        const collapsed = isCollapsed(unit);
+        const active = selection.kind === "unit" && selection.unitId === unit._id;
+        // A collapsed unit still shows the lesson that's open.
+        const lessons = collapsed
+          ? unit.lessons.filter((l) => selection.kind === "lesson" && selection.lessonId === l._id)
+          : unit.lessons;
+        return (
+          <div key={unit._id} className="space-y-1">
+            <div className="flex items-stretch gap-1">
+              <button
+                onClick={() => toggle(unit)}
+                aria-expanded={!collapsed}
+                aria-label={t(collapsed ? "nav.expand" : "nav.collapse")}
+                title={t(collapsed ? "nav.expand" : "nav.collapse")}
+                className="shrink-0 rounded-lg px-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              >
+                {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+              </button>
+              <Link
+                to={profilePath(profile._id, { unitId: unit._id })}
+                aria-current={active ? "page" : undefined}
+                className={`block min-w-0 flex-1 rounded-lg px-2 py-1.5 transition-colors ${
+                  active ? "bg-gray-900 text-white" : "text-gray-500 hover:bg-gray-100"
+                }`}
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
+                  <Layers size={12} className="shrink-0" /> <span className="truncate">{unit.title}</span>
+                  <span className="ml-auto shrink-0 font-normal normal-case">
+                    {collapsed && unit.progress.due > 0 && (
+                      <span className={active ? "text-gray-300" : "text-amber-700"}>
+                        {t("nav.due", { count: unit.progress.due })} ·{" "}
+                      </span>
+                    )}
+                    {Math.round(unit.progress.strength * 100)}%
+                  </span>
+                </div>
+                <ProgressBar
+                  progress={unit.progress}
+                  className={`mt-1 ${active ? "bg-gray-700 [&>div]:bg-white" : ""}`}
+                />
+              </Link>
             </div>
-            <ProgressBar progress={unit.progress} className="mt-1" />
+            {lessons.map((lesson) => (
+              <Row
+                key={lesson._id}
+                indent
+                title={lesson.title}
+                progress={lesson.progress}
+                status={lesson.status}
+                active={selection.kind === "lesson" && selection.lessonId === lesson._id}
+                to={profilePath(profile._id, { lessonId: lesson._id })}
+              />
+            ))}
           </div>
-          {unit.lessons.map((lesson) => (
-            <Row
-              key={lesson._id}
-              indent
-              title={lesson.title}
-              progress={lesson.progress}
-              status={lesson.status}
-              active={selection.kind === "lesson" && selection.lessonId === lesson._id}
-              to={profilePath(profile._id, lesson._id)}
-            />
-          ))}
-        </div>
-      ))}
+        );
+      })}
       {starter && (
         <button
           onClick={() => void addStarter({ profileId: profile._id })}

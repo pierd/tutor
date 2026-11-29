@@ -90,6 +90,8 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
   const setActive = useMutation(api.profiles.setActive);
   const routeLessonId = route.kind === "profile" ? route.lessonId : undefined;
   const routeLesson = useQuery(api.units.getLesson, routeLessonId ? { lessonId: routeLessonId } : "skip");
+  const routeUnitId = route.kind === "profile" ? route.unitId : undefined;
+  const routeUnit = useQuery(api.units.getUnit, routeUnitId ? { unitId: routeUnitId } : "skip");
   const mainRef = useRef<HTMLElement>(null);
   // The coach side panel, remembered per profile. `threadId` null with the
   // panel open is a new conversation (about `topic`, if set).
@@ -109,6 +111,7 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
   const routedId = routed?._id;
   // A lesson in the URL that doesn't exist or belongs to another profile.
   const badLesson = routeLesson === null || (routeLesson !== undefined && routeLesson.profileId !== routedId);
+  const badUnit = routeUnit === null || (routeUnit !== undefined && routeUnit.profileId !== routedId);
 
   // Send unknown URLs, unknown profiles and bad lessons to a valid page.
   const redirect =
@@ -116,7 +119,7 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
       ? null
       : route.kind === "home" || route.kind === "notFound" || (route.kind === "profile" && !routedId)
         ? profilePath(activeId)
-        : routedId && badLesson
+        : routedId && (badLesson || badUnit)
           ? profilePath(routedId)
           : null;
   useEffect(() => {
@@ -129,7 +132,7 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
   }, [routedId, activeId, setActive]);
 
   // Each page starts at the top.
-  const pageKey = route.kind === "profile" ? profilePath(route.profileId, route.lessonId, route.mode) : route.kind;
+  const pageKey = route.kind === "profile" ? profilePath(route.profileId, route, route.mode) : route.kind;
   useEffect(() => {
     mainRef.current?.scrollTo(0, 0);
     window.scrollTo(0, 0);
@@ -150,12 +153,15 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
   }
 
   const lessonId = routeLesson && !badLesson ? routeLesson._id : undefined;
+  const unitId = routeUnit && !badUnit ? routeUnit._id : undefined;
   const selection: Selection =
     route.kind === "agents" || route.kind === "lab" || route.kind === "wishlist"
       ? { kind: route.kind }
       : lessonId
         ? { kind: "lesson", lessonId }
-        : { kind: "everything" };
+        : unitId
+          ? { kind: "unit", unitId }
+          : { kind: "everything" };
   const mode = route.kind === "profile" ? route.mode : undefined;
 
   const coachState = coach?.profileId === profile._id ? coach : null;
@@ -211,11 +217,12 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
               <VoiceLab key={profile._id} profile={profile} />
             ) : route.kind === "wishlist" && isAdmin ? (
               <WishlistAdmin />
-            ) : routeLessonId && !lessonId ? null : (
+            ) : (routeLessonId && !lessonId) || (routeUnitId && !unitId) ? null : (
               <LessonView
-                key={`${profile._id}:${lessonId ?? "all"}`}
+                key={`${profile._id}:${lessonId ?? unitId ?? "all"}`}
                 profile={profile}
                 lessonId={lessonId}
+                unitId={unitId}
                 mode={mode}
               />
             )}
@@ -229,7 +236,7 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
               onStarted={(threadId) => setCoach({ ...coachState, threadId, topic: undefined })}
               onClose={closeCoach}
               onOpenLesson={(lessonId) => {
-                navigate(profilePath(profile._id, lessonId));
+                navigate(profilePath(profile._id, { lessonId }));
                 // On phones the panel covers the page.
                 if (!window.matchMedia("(min-width: 768px)").matches) closeCoach();
               }}

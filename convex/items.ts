@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { outcomeValidator, itemKindValidator } from "./schema";
 import { requireItem, requireProfile } from "./lib/auth";
+import { scopeArgs, scopeItemIds } from "./lib/scope";
 import { applyOutcome, initialState, type Outcome } from "./lib/srs";
 
 const LIST_LIMIT = 500;
@@ -101,22 +102,17 @@ export async function recordMistake(
 }
 
 export const list = query({
-  args: { profileId: v.id("profiles"), lessonId: v.optional(v.id("lessons")) },
-  handler: async (ctx, { profileId, lessonId }) => {
+  args: { profileId: v.id("profiles"), ...scopeArgs },
+  handler: async (ctx, { profileId, ...scope }) => {
     await requireProfile(ctx, profileId);
-    if (lessonId === undefined) {
+    const ids = await scopeItemIds(ctx, profileId, scope);
+    if (ids === null) {
       return await ctx.db
         .query("items")
         .withIndex("by_profileId_and_kind_and_key", (q) => q.eq("profileId", profileId))
         .take(LIST_LIMIT);
     }
-    const lesson = await ctx.db.get("lessons", lessonId);
-    if (lesson === null || lesson.profileId !== profileId) throw new Error("Lesson not found");
-    const links = await ctx.db
-      .query("lessonItems")
-      .withIndex("by_lessonId_and_itemId", (q) => q.eq("lessonId", lessonId))
-      .take(LIST_LIMIT);
-    const items = await Promise.all(links.map((link) => ctx.db.get("items", link.itemId)));
+    const items = await Promise.all(ids.slice(0, LIST_LIMIT).map((id) => ctx.db.get("items", id)));
     return items.filter((item): item is Doc<"items"> => item !== null);
   },
 });

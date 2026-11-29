@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { requireProfile, requireUserIdInAction } from "./lib/auth";
 import { recordEvidence, recordMistake, upsertItem } from "./items";
-import { lessonItemIds } from "./units";
+import { sameScope, scopeArgs, scopeItemIds, type Scope } from "./lib/scope";
 import { DEFAULT_STT_MODEL, ttsVoicesFor } from "./lib/voices";
 import { speak, transcribe } from "./ai/voice";
 import { generateExercise, gradeAnswer, type Graded } from "./ai/translationAi";
@@ -19,22 +19,22 @@ const TARGETS_PER_EXERCISE = 2;
 const KNOWN_SAMPLE = 40;
 const NEW_ITEM_ACCURACY = 0.8;
 
-async function pendingExercise(ctx: MutationCtx, profileId: Id<"profiles">, lessonId?: Id<"lessons">) {
+async function pendingExercise(ctx: MutationCtx, profileId: Id<"profiles">, scope: Scope) {
   for (const status of ["ready", "generating"] as const) {
     const pending = await ctx.db
       .query("exercises")
       .withIndex("by_profileId_and_status", (q) => q.eq("profileId", profileId).eq("status", status))
       .take(50);
-    const exercise = pending.find((e) => e.lessonId === lessonId);
+    const exercise = pending.find((e) => sameScope(e, scope));
     if (exercise) return exercise;
   }
   return null;
 }
 
-// Within a lesson: due items first, then the least recently reviewed, so a
-// lesson can always be practised.
-async function pickLessonTargets(ctx: MutationCtx, lessonId: Id<"lessons">, now: number) {
-  const items = (await Promise.all((await lessonItemIds(ctx, lessonId)).map((id) => ctx.db.get("items", id)))).filter(
+// Within a lesson or unit: due items first, then the least recently
+// reviewed, so a lesson can always be practised.
+async function pickScopedTargets(ctx: MutationCtx, itemIds: Id<"items">[], now: number) {
+  const items = (await Promise.all(itemIds.map((id) => ctx.db.get("items", id)))).filter(
     (item): item is Doc<"items"> => item !== null && !item.suspended,
   );
   const shuffled = items.sort(() => Math.random() - 0.5);
@@ -67,20 +67,22 @@ async function recentAccuracy(ctx: MutationCtx, profileId: Id<"profiles">) {
   return attempts.filter((a) => a.verdict === "correct").length / attempts.length;
 }
 
-// Returns the pending exercise for the profile (and lesson), creating and
-// generating one if needed. Only "Everything" may introduce new items.
-async function ensurePending(ctx: MutationCtx, profileId: Id<"profiles">, lessonId?: Id<"lessons">) {
-  const pending = await pendingExercise(ctx, profileId, lessonId);
+// Returns the pending exercise for the profile (and lesson or unit), creating
+// and generating one if needed. Only "Everything" may introduce new items.
+async function ensurePending(ctx: MutationCtx, profileId: Id<"profiles">, scope: Scope) {
+  const pending = await pendingExercise(ctx, profileId, scope);
   if (pending) return pending._id;
   const now = Date.now();
-  const targets = lessonId ? await pickLessonTargets(ctx, lessonId, now) : await pickTargets(ctx, profileId, now);
+  const scoped = await scopeItemIds(ctx, profileId, scope);
+  const targets = scoped ? await pickScopedTargets(ctx, scoped, now) : await pickTargets(ctx, profileId, now);
   const accuracy = await recentAccuracy(ctx, profileId);
   const allowNewItem =
-    !lessonId &&
+    !scoped &&
     (targets.length === 0 || (targets.length < TARGETS_PER_EXERCISE && (accuracy ?? 1) >= NEW_ITEM_ACCURACY));
   const exerciseId = await ctx.db.insert("exercises", {
     profileId,
-    lessonId,
+    lessonId: scope.lessonId,
+    unitId: scope.unitId,
     status: "generating",
     itemIds: targets.map((t) => t._id),
     allowNewItem,
@@ -91,14 +93,12 @@ async function ensurePending(ctx: MutationCtx, profileId: Id<"profiles">, lesson
 }
 
 export const next = mutation({
-  args: { profileId: v.id("profiles"), lessonId: v.optional(v.id("lessons")) },
-  handler: async (ctx, { profileId, lessonId }) => {
+  args: { profileId: v.id("profiles"), ...scopeArgs },
+  handler: async (ctx, { profileId, lessonId, unitId }) => {
     await requireProfile(ctx, profileId);
-    if (lessonId) {
-      const lesson = await ctx.db.get("lessons", lessonId);
-      if (lesson === null || lesson.profileId !== profileId) throw new Error("Lesson not found");
-    }
-    return await ensurePending(ctx, profileId, lessonId);
+    // Checks the lesson or unit is the profile's before reusing a pending one.
+    await scopeItemIds(ctx, profileId, { lessonId, unitId });
+    return await ensurePending(ctx, profileId, { lessonId, unitId });
   },
 });
 
@@ -111,7 +111,7 @@ export const skip = mutation({
     if (exercise.status === "ready" || exercise.status === "failed") {
       await ctx.db.patch("exercises", exerciseId, { status: "skipped" });
     }
-    return await ensurePending(ctx, exercise.profileId, exercise.lessonId);
+    return await ensurePending(ctx, exercise.profileId, { lessonId: exercise.lessonId, unitId: exercise.unitId });
   },
 });
 
@@ -147,15 +147,15 @@ export const get = query({
 
 // Answered sentences for the lesson, newest first, to look back at.
 export const history = query({
-  args: { profileId: v.id("profiles"), lessonId: v.optional(v.id("lessons")) },
-  handler: async (ctx, { profileId, lessonId }) => {
+  args: { profileId: v.id("profiles"), ...scopeArgs },
+  handler: async (ctx, { profileId, lessonId, unitId }) => {
     await requireProfile(ctx, profileId);
     const answered = await ctx.db
       .query("exercises")
       .withIndex("by_profileId_and_status", (q) => q.eq("profileId", profileId).eq("status", "answered"))
       .order("desc")
       .take(200);
-    const rows = answered.filter((e) => e.lessonId === lessonId).slice(0, 30);
+    const rows = answered.filter((e) => sameScope(e, { lessonId, unitId })).slice(0, 30);
     return await Promise.all(
       rows.map(async (exercise) => {
         const attempt = await ctx.db
@@ -453,7 +453,7 @@ export const saveAttempt = internalMutation({
       for (const mistake of args.mistakes) await recordMistake(ctx, exercise.profileId, mistake);
       await ctx.db.patch("exercises", args.exerciseId, { status: "answered" });
       // Prepare the next sentence while the learner reads the feedback.
-      await ensurePending(ctx, exercise.profileId, exercise.lessonId);
+      await ensurePending(ctx, exercise.profileId, { lessonId: exercise.lessonId, unitId: exercise.unitId });
     }
     return attemptId;
   },

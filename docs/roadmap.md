@@ -50,6 +50,9 @@ Product vision (from the owner's notes): two pillars —
   agents, admin pages) has its own URL. See architecture.md.
 - PostHog analytics: product events in the web app, LLM traces (generation,
   grading, reading, coach) from Convex. See architecture.md.
+- Collapsible units in the left panel; a unit page practises everything in
+  the unit (all modes, readings and sentences kept per unit). See
+  architecture.md.
 - Google sign-in (as in FOMO): links to an existing password account with
   the same verified email; emails stored lowercase. See architecture.md.
 

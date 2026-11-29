@@ -27,36 +27,45 @@ const MODES: { mode: Mode; icon: typeof Layers; ai: boolean }[] = [
   { mode: "passiveStudy", icon: Glasses, ai: false },
 ];
 
-// One lesson (or "Everything"): progress, practice modes, and its items. The
-// practice mode is part of the URL, so back leaves it.
+// One lesson, a whole unit (all its lessons' items) or "Everything":
+// progress, practice modes, and its items. The practice mode is part of the
+// URL, so back leaves it.
 export function LessonView({
   profile,
   lessonId,
+  unitId,
   mode,
 }: {
   profile: Doc<"profiles">;
   lessonId?: Id<"lessons">;
+  unitId?: Id<"units">;
   mode?: Mode;
 }) {
   const { t } = useTranslation();
   const now = useMinuteClock();
   const lesson = useQuery(api.units.getLesson, lessonId ? { lessonId } : "skip");
   const tree = useStableQuery(api.units.tree, { profileId: profile._id, now });
-  const readings = useQuery(api.reading.history, { profileId: profile._id, lessonId });
+  const unit = useQuery(api.units.getUnit, unitId ? { unitId } : "skip");
+  const readings = useQuery(api.reading.history, { profileId: profile._id, lessonId, unitId });
   const rebuild = useMutation(api.coach.rebuildLesson);
 
   const progress = lessonId
     ? tree?.units.flatMap((u) => u.lessons).find((l) => l._id === lessonId)?.progress
-    : tree?.everything;
-  const title = lessonId ? lesson?.title : t("nav.everything");
+    : unitId
+      ? tree?.units.find((u) => u._id === unitId)?.progress
+      : tree?.everything;
+  const title = lessonId ? lesson?.title : unitId ? unit?.title : t("nav.everything");
+  const scope = { lessonId, unitId };
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
         {lesson && <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{lesson.unitTitle}</p>}
+        {unitId && <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t("nav.wholeUnit")}</p>}
         <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
-        {!lessonId && profile.goal && <p className="mt-1 text-sm text-gray-500">{profile.goal}</p>}
+        {!lessonId && !unitId && profile.goal && <p className="mt-1 text-sm text-gray-500">{profile.goal}</p>}
         {lesson?.description && <p className="mt-1 text-sm text-gray-500">{lesson.description}</p>}
+        {unit?.description && <p className="mt-1 text-sm text-gray-500">{unit.description}</p>}
         {progress && (
           <div className="mt-3 flex items-center gap-3">
             <ProgressBar progress={progress} className="max-w-xs flex-1" />
@@ -90,7 +99,7 @@ export function LessonView({
             {MODES.map(({ mode: m, icon: Icon, ai }) => (
               <Link
                 key={m}
-                to={profilePath(profile._id, lessonId, m)}
+                to={profilePath(profile._id, scope, m)}
                 onClick={() => track("lesson_mode_selected", { lesson_mode: m })}
                 className="block rounded-xl border border-gray-200 bg-white p-4 text-left transition-colors hover:border-gray-900"
               >
@@ -107,28 +116,28 @@ export function LessonView({
               </Link>
             ))}
           </div>
-          <ItemList profileId={profile._id} lessonId={lessonId} />
+          <ItemList profileId={profile._id} lessonId={lessonId} unitId={unitId} />
         </>
       ) : (
         <div className="space-y-4">
           <Link
-            to={profilePath(profile._id, lessonId)}
+            to={profilePath(profile._id, scope)}
             className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"
           >
             <ArrowLeft size={16} /> {t("modes.back")}
           </Link>
           {mode === "flashcards" ? (
-            <Flashcards profileId={profile._id} lessonId={lessonId} />
+            <Flashcards profileId={profile._id} lessonId={lessonId} unitId={unitId} />
           ) : mode === "say" ? (
-            <SayWord profileId={profile._id} lessonId={lessonId} />
+            <SayWord profileId={profile._id} lessonId={lessonId} unitId={unitId} />
           ) : mode === "passiveCards" ? (
-            <PassiveCards profileId={profile._id} lessonId={lessonId} />
+            <PassiveCards profileId={profile._id} lessonId={lessonId} unitId={unitId} />
           ) : mode === "passiveStudy" ? (
-            <PassiveStudy profileId={profile._id} lessonId={lessonId} />
+            <PassiveStudy profileId={profile._id} lessonId={lessonId} unitId={unitId} />
           ) : mode === "reading" ? (
-            <Reading profile={profile} lessonId={lessonId} />
+            <Reading profile={profile} lessonId={lessonId} unitId={unitId} />
           ) : (
-            <TranslationLesson profile={profile} lessonId={lessonId} />
+            <TranslationLesson profile={profile} lessonId={lessonId} unitId={unitId} />
           )}
         </div>
       )}
