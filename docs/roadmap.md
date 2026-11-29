@@ -68,7 +68,7 @@ Product vision (from the owner's notes): two pillars —
 ## Known gaps in step 2
 
 - "Why?" follow-up questions about a correction aren't built yet.
-- Learner recordings and TTS audio of skipped exercises are never cleaned up.
+- Learner recordings are never cleaned up. TTS clips live in the shared `ttsCache` and are kept on purpose.
 - No session summary / daily goal yet; mistakes are recorded but not yet used
   to choose what to drill (only item due dates are).
 
@@ -94,7 +94,7 @@ Product vision (from the owner's notes): two pillars —
 
 ## Known gaps in step 3
 
-- Storage isn't cleaned up (recordings, TTS of skipped sentences, images).
+- Storage isn't cleaned up (recordings, images).
 
 - Mistake patterns are recorded but not yet used to pick what to drill.
 

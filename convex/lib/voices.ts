@@ -61,3 +61,21 @@ const MULTILINGUAL: TtsVoice[] = [
 export function ttsVoicesFor(lang: string): TtsVoice[] {
   return [...(TTS_VOICES[lang] ?? []), ...MULTILINGUAL];
 }
+
+// Voice lab only: ElevenLabs called directly with our own key
+// (convex/ai/elevenlabs.ts), not through the gateway. Model ids carry this
+// prefix so the lab can route them. Voices are ElevenLabs premade voices
+// (usable on the free plan); they speak every language the model supports.
+export const ELEVENLABS_DIRECT = "elevenlabs-direct/";
+
+export const ELEVENLABS_DIRECT_STT_MODELS = [`${ELEVENLABS_DIRECT}scribe_v3`, `${ELEVENLABS_DIRECT}scribe_v2`];
+
+const ALICE = "Xb7hH8MSUJpSbSDYk0k2"; // "Clear, Engaging Educator", British female
+const GEORGE = "JBFqnCBsd6RMkjVDRZzb"; // "Warm, Captivating Storyteller", British male
+
+export const ELEVENLABS_DIRECT_TTS_VOICES: TtsVoice[] = [
+  { model: `${ELEVENLABS_DIRECT}eleven_v4`, voice: ALICE, label: "ElevenLabs direct · v4 · Alice" },
+  { model: `${ELEVENLABS_DIRECT}eleven_v4`, voice: GEORGE, label: "ElevenLabs direct · v4 · George" },
+  { model: `${ELEVENLABS_DIRECT}eleven_flash_v2_5`, voice: ALICE, label: "ElevenLabs direct · Flash v2.5 · Alice" },
+  { model: `${ELEVENLABS_DIRECT}eleven_multilingual_v2`, voice: ALICE, label: "ElevenLabs direct · Multilingual v2 · Alice" },
+];

@@ -5,7 +5,13 @@ import { useTranslation } from "react-i18next";
 import { Mic, Square, Volume2 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
-import { DEFAULT_STT_MODEL, STT_MODELS, ttsVoicesFor } from "../../convex/lib/voices";
+import {
+  DEFAULT_STT_MODEL,
+  ELEVENLABS_DIRECT_STT_MODELS,
+  ELEVENLABS_DIRECT_TTS_VOICES,
+  STT_MODELS,
+  ttsVoicesFor,
+} from "../../convex/lib/voices";
 import { playAudio } from "../lib/audioPlayer";
 import { track } from "../lib/posthog";
 import { uploadRecording } from "./upload";
@@ -25,6 +31,10 @@ const SAMPLES: Record<string, string> = {
 
 type Result = FunctionReturnType<typeof api.voiceLab.transcribe>[number];
 
+const LAB_STT_MODELS = [...STT_MODELS, ...ELEVENLABS_DIRECT_STT_MODELS];
+// Below this, a word is marked as one the model wasn't sure it heard.
+const LOW_CONFIDENCE = 0.6;
+
 const buttonClass =
   "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50";
 
@@ -32,7 +42,7 @@ const buttonClass =
 export function VoiceLab({ profile }: { profile: Doc<"profiles"> }) {
   const { t } = useTranslation();
   const lang = profile.targetLang;
-  const voices = ttsVoicesFor(lang);
+  const voices = [...ttsVoicesFor(lang), ...ELEVENLABS_DIRECT_TTS_VOICES];
   const [reference, setReference] = useState(SAMPLES[lang] ?? "");
   const [voiceIndex, setVoiceIndex] = useState(0);
   const [models, setModels] = useState<string[]>([DEFAULT_STT_MODEL]);
@@ -64,7 +74,7 @@ export function VoiceLab({ profile }: { profile: Doc<"profiles"> }) {
   const hear = () =>
     run("tts", async () => {
       const voice = voices[voiceIndex];
-      const { url, ms } = await speak({ text: reference, model: voice.model, voice: voice.voice });
+      const { url, ms } = await speak({ text: reference, model: voice.model, voice: voice.voice, language: lang });
       setTtsInfo(`${voice.label} · ${ms} ms`);
       playAudio(url, { owner: "voice-lab" });
     });
@@ -149,7 +159,7 @@ export function VoiceLab({ profile }: { profile: Doc<"profiles"> }) {
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-gray-700">{t("lab.models")}</legend>
           <div className="grid gap-1 sm:grid-cols-2">
-            {STT_MODELS.map((model) => (
+            {LAB_STT_MODELS.map((model) => (
               <label key={model} className="flex items-center gap-2 text-sm text-gray-700">
                 <input
                   type="checkbox"
@@ -205,6 +215,23 @@ export function VoiceLab({ profile }: { profile: Doc<"profiles"> }) {
                   </p>
                 ) : (
                   <p className="text-sm text-red-600">{result.error}</p>
+                )}
+                {result.ok && result.words?.some((w) => w.confidence !== undefined) && (
+                  <p className="text-xs text-gray-500">
+                    {t("lab.confidence")}{" "}
+                    {result.words.map((w, i) => {
+                      const confidence = w.confidence ?? 1;
+                      return (
+                        <span
+                          key={i}
+                          title={`${Math.round(confidence * 100)}%`}
+                          className={confidence < LOW_CONFIDENCE ? "rounded bg-red-100 px-0.5 text-red-800" : ""}
+                        >
+                          {w.word}{" "}
+                        </span>
+                      );
+                    })}
+                  </p>
                 )}
               </li>
             ))}

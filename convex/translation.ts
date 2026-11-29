@@ -7,7 +7,8 @@ import { requireProfile, requireUserIdInAction } from "./lib/auth";
 import { recordEvidence, recordMistake, upsertItem } from "./items";
 import { authorNames, sameScope, scopeArgs, scopeContentProfiles, scopeItemIds, type Scope } from "./lib/scope";
 import { DEFAULT_STT_MODEL, ttsVoicesFor } from "./lib/voices";
-import { speak, transcribe } from "./ai/voice";
+import { transcribe } from "./ai/voice";
+import { cachedSpeech } from "./tts";
 import { generateExercise, gradeAnswer, type Graded } from "./ai/translationAi";
 import { createAiContext } from "./lib/posthogAi";
 
@@ -251,13 +252,11 @@ export const generate = internalAction({
         recentPrompts: context.recentPrompts,
         allowNewItem: exercise.allowNewItem,
       }, createAiContext({ scheduler: ctx.scheduler, distinctId: profile.userId, traceId: exerciseId }));
-      // Pre-render the model answer so feedback can play it instantly.
+      // Pre-render the model answer (via the shared TTS cache) so feedback can play it instantly.
       let audioStorageId: Id<"_storage"> | undefined;
       const voice = ttsVoicesFor(profile.targetLang)[0];
       try {
-        audioStorageId = await ctx.storage.store(
-          await speak(generated.answers[0], { model: voice.model, voice: voice.voice }),
-        );
+        audioStorageId = (await cachedSpeech(ctx, generated.answers[0], profile.targetLang, voice)).storageId;
       } catch (e) {
         console.warn("TTS failed, continuing without audio", e);
       }

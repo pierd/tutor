@@ -15,46 +15,43 @@ microphone:
 npx convex run voiceLab:smokeTest '{"text":"Je voudrais un café.","language":"fr"}'
 ```
 
-## Findings (2026-11-08)
+## Direct ElevenLabs (2026-11-29)
 
-Speech-to-text, all working via the gateway (≈0.5–1.5 s per short sentence,
-≈$0.00001–0.0003 each): `openai/whisper-large-v3-turbo`,
-`openai/gpt-4o-transcribe`, `openai/gpt-4o-mini-transcribe`, `deepgram/nova-3`
-(fastest), `elevenlabs/scribe-v2`, `mistralai/voxtral-mini-transcribe`.
+`@elevenlabs/elevenlabs-js` with our own key: Convex env var
+`ELEVENLABS_API_KEY` (set on dev and prod). The local `.env` copy (gitignored)
+is only for CLI use; Convex never reads it. `convex/lib/elevenlabs.ts` makes
+the client; `convex/ai/elevenlabs.ts` (`"use node"`) has internal `speak` and
+`transcribe` actions. So far only the **Voice lab** uses them: model ids
+prefixed `elevenlabs-direct/` (`ELEVENLABS_DIRECT_*` in `convex/lib/voices.ts`)
+route there instead of the gateway.
 
-- Request body is JSON with base64 audio; `webm`, `m4a`, `mp3`, `ogg`, `wav`
-  are accepted, so browser `MediaRecorder` output works as-is.
-- `language` hint is supported. There is **no `prompt` field** — good: we must
-  never pass the expected sentence, models would bias toward it.
-- `response_format: "verbose_json"` + `timestamp_granularities: ["word"]`
-  gives word timestamps for whisper, deepgram, scribe and voxtral.
-- **No per-word confidence**: the gateway normalizes every provider to the
-  OpenAI shape and drops Deepgram's confidences. Pronunciation feedback can't
-  rely on it; use minimal pairs and learner-judged shadowing instead.
-- Homophones are resolved by guessing: TTS "je suis allé" (female voice) came
-  back as "allée" from 3 of 6 models. Graders must treat inaudible
-  differences (gender/number agreement, -er/-é/-ez, parle/parles/parlent) as
-  unknowable from audio.
-- Models don't fully "normalize" speech: a Portuguese voice reading
-  "Je voudrais" was transcribed as "J'voudrais".
+- TTS: `eleven_v4`, `eleven_flash_v2_5`, `eleven_multilingual_v2` with premade
+  voices Alice and George. Sends `languageCode` (target language), except to
+  multilingual v2, which doesn't support it. Premade voices only: the free
+  plan can't use Voice Library voices (402), and old tutorial voices like
+  Rachel (the gateway entry's `21m00Tcm4TlvDq8ikWAM`) are retired.
+- STT: `scribe_v3`, `scribe_v2`, with word timestamps and **per-word
+  confidence** (`exp(logprob)`), which the gateway drops. The lab marks words
+  below 60 % in red.
+- The account is on the **free plan** (10,000 characters/month as of
+  2026-11-29). Free-plan output has no commercial licence; upgrade before
+  using it in lessons.
 
-Text-to-speech:
+## TTS cache
 
-| Model | Notes |
-|---|---|
-| `deepgram/aura-2` | Fast (<1 s). Voice names `aura-2-<name>-<lang>`; has en, es, fr, it, de, nl, ja — **no pl, no pt**. An unknown voice error lists all voices. |
-| `hexgrad/kokoro-82m` | Voices like `ff_siwis` (fr), `ef_dora` (es), `if_sara` (it), `pf_dora` (pt), `jf_alpha` (ja), `af_heart` (en). No pl/de. |
-| `google/gemini-3.8-flash-tts` | Multilingual (good Polish), voices like `Kore`, `Puck`. **Returns only PCM** (24 kHz, 16-bit mono) — `speak()` wraps it into WAV. ~2 s. |
-| `elevenlabs/eleven-multilingual-v2` | Multilingual; `voice` must be a voice **ID** (e.g. `21m00Tcm4TlvDq8ikWAM`), names fail. |
-| `mistralai/voxtral-mini-tts-3-0` | Returned provider 404 — not usable yet. |
-
-TTS output has no cost field; spend shows on the Convex team usage page.
-
-Default STT model for lessons: `DEFAULT_STT_MODEL` =
-`openai/gpt-4o-mini-transcribe` (owner's choice after Voice lab tests on their
-French, 2026-11-08).
+`convex/tts.ts` `cachedSpeech(ctx, text, lang, voice)` renders a clip once
+per (target language, model, voice, text) and stores it in `ttsCache`, shared across learners, so
+cards in shared units cost one TTS call in total. Card pronunciations and
+translation model answers use it. Reading read-aloud audio is kept on the
+reading row instead (one text per row, already shared with unit members).
+Changing a language's default voice in `convex/lib/voices.ts` re-renders
+clips on demand. The language is in the key because multilingual voices
+(Gemini, ElevenLabs) serve several languages; the gateway's `/audio/speech`
+has no language field, so the model still guesses the language from the text.
 
 ## Open
 
+- Pass a language hint to TTS (needs a direct provider, e.g. ElevenLabs'
+  `languageCode`); short Polish words on Gemini may get the wrong accent.
+
 - Re-check the default per target language as more languages get used.
-- Cache lesson TTS audio in storage keyed by (text, model, voice).

@@ -92,7 +92,8 @@
     "languageHint": "Indicar el idioma a los modelos ({{lang}})",
     "compare": "Transcribir con los modelos elegidos",
     "transcribing": "Transcribiendo…",
-    "diffLegend": "Las palabras resaltadas difieren de la frase de arriba (sin contar mayúsculas ni puntuación; los acentos sí cuentan)."
+    "diffLegend": "Las palabras resaltadas difieren de la frase de arriba (sin contar mayúsculas ni puntuación; los acentos sí cuentan).",
+    "confidence": "Confianza (rojo = dudosa, pasa el cursor para ver el %):"
   },
   "lesson": {
     "preparing": "Preparando tu frase…",

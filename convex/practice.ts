@@ -6,7 +6,8 @@ import { requireProfile, requireUserIdInAction } from "./lib/auth";
 import { strength } from "./lib/srs";
 import { matchesSpoken, normalize, spokenText } from "./lib/text";
 import { DEFAULT_STT_MODEL, ttsVoicesFor } from "./lib/voices";
-import { speak, transcribe } from "./ai/voice";
+import { transcribe } from "./ai/voice";
+import { cachedSpeech } from "./tts";
 import { recordEvidence } from "./items";
 import { scopeArgs, scopeItemIds } from "./lib/scope";
 
@@ -211,25 +212,6 @@ export const deleteRecording = internalMutation({
   },
 });
 
-export const cachedAudio = internalQuery({
-  args: { key: v.string() },
-  handler: async (ctx, { key }) => {
-    const hit = await ctx.db
-      .query("ttsCache")
-      .withIndex("by_key", (q) => q.eq("key", key))
-      .first();
-    return hit ? await ctx.storage.getUrl(hit.storageId) : null;
-  },
-});
-
-export const cacheAudio = internalMutation({
-  args: { key: v.string(), storageId: v.id("_storage") },
-  handler: async (ctx, { key, storageId }) => {
-    await ctx.db.insert("ttsCache", { key, storageId });
-    return await ctx.storage.getUrl(storageId);
-  },
-});
-
 // Pronunciation of a card's spoken text, rendered once and cached.
 export const pronounce = action({
   args: { cardId: v.id("cards") },
@@ -239,10 +221,6 @@ export const pronounce = action({
     if (owned === null) throw new Error("Card not found");
     const voice = ttsVoicesFor(owned.targetLang)[0];
     const text = spokenText(owned.card);
-    const key = `${voice.model}|${voice.voice}|${text}`;
-    const cached = await ctx.runQuery(internal.practice.cachedAudio, { key });
-    if (cached) return cached;
-    const storageId = await ctx.storage.store(await speak(text, { model: voice.model, voice: voice.voice }));
-    return await ctx.runMutation(internal.practice.cacheAudio, { key, storageId });
+    return (await cachedSpeech(ctx, text, owned.targetLang, voice)).url;
   },
 });

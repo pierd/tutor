@@ -4,7 +4,7 @@ import type { ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { speak as synthesize, transcribe as transcribeAudio, type Transcript } from "./ai/voice";
-import { STT_MODELS } from "./lib/voices";
+import { ELEVENLABS_DIRECT, STT_MODELS } from "./lib/voices";
 
 // Admin-only page for comparing speech models on a real voice. Lessons call
 // convex/ai/voice.ts directly; uploads go through convex/recordings.ts.
@@ -39,7 +39,14 @@ export const transcribe = action({
       models.map(async (model): Promise<ModelResult> => {
         const started = Date.now();
         try {
-          const transcript = await transcribeAudio(audio, recording.mediaType, { model, language });
+          const transcript = model.startsWith(ELEVENLABS_DIRECT)
+            ? await ctx.runAction(internal.ai.elevenlabs.transcribe, {
+                storageId: recording.storageId,
+                mediaType: recording.mediaType,
+                model: model.slice(ELEVENLABS_DIRECT.length),
+                language,
+              })
+            : await transcribeAudio(audio, recording.mediaType, { model, language });
           return { model, ok: true, ms: Date.now() - started, ...transcript };
         } catch (e) {
           return { model, ok: false, ms: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
@@ -50,12 +57,30 @@ export const transcribe = action({
 });
 
 export const speak = action({
-  args: { text: v.string(), model: v.string(), voice: v.string(), speed: v.optional(v.number()) },
-  handler: async (ctx, { text, model, voice, speed }): Promise<{ url: string; ms: number }> => {
+  args: {
+    text: v.string(),
+    model: v.string(),
+    voice: v.string(),
+    speed: v.optional(v.number()),
+    language: v.optional(v.string()),
+  },
+  handler: async (ctx, { text, model, voice, speed, language }): Promise<{ url: string; ms: number }> => {
     await requireAdminInAction(ctx);
     if (text.trim() === "" || text.length > 500) throw new Error("Text must be 1–500 characters");
     const started = Date.now();
-    const audio = await synthesize(text, { model, voice, speed });
+    const audio = model.startsWith(ELEVENLABS_DIRECT)
+      ? new Blob(
+          [
+            await ctx.runAction(internal.ai.elevenlabs.speak, {
+              text,
+              model: model.slice(ELEVENLABS_DIRECT.length),
+              voice,
+              language,
+            }),
+          ],
+          { type: "audio/mpeg" },
+        )
+      : await synthesize(text, { model, voice, speed });
     const ms = Date.now() - started;
     // Lab audio is throwaway: store it so the browser can fetch it, and delete it later.
     const storageId = await ctx.storage.store(audio);

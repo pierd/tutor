@@ -95,7 +95,8 @@
     "languageHint": "Podaj modelom język ({{lang}})",
     "compare": "Transkrybuj wybranymi modelami",
     "transcribing": "Transkrypcja…",
-    "diffLegend": "Wyróżnione słowa różnią się od zdania powyżej (wielkość liter i interpunkcja pomijane, znaki diakrytyczne się liczą)."
+    "diffLegend": "Wyróżnione słowa różnią się od zdania powyżej (wielkość liter i interpunkcja pomijane, znaki diakrytyczne się liczą).",
+    "confidence": "Pewność (czerwone = niepewne, najedź, by zobaczyć %):"
   },
   "lesson": {
     "preparing": "Przygotowuję zdanie…",

@@ -27,13 +27,13 @@ separate progress.
 | `readingResults` | A member's own score and answers for a text another member of a shared unit generated (the author's stay on the reading). |
 | `coachThreads` | One row per coach conversation (`@convex-dev/agent` thread): `title`, optional `focus` (the item or lesson notes it's about). |
 | `proposals` | Lessons (full items + cards) or unit outlines the coach proposed in chat; `pending → accepted/dismissed`. Content is created only on accept. |
-| `ttsCache` | Rendered pronunciations keyed by `model|voice|text`. |
+| `ttsCache` | Shared TTS clips keyed by `lang|model|voice|text` (whitespace collapsed), reused across all learners. Written only through `convex/tts.ts` (`cachedSpeech`): card pronunciations and translation model answers. Files are never deleted. |
 | `items` | A unit of knowledge: `kind` = `lemma` (base word form; inflected forms are evidence on it), `chunk` (set phrase), `grammar` (point from a fixed per-language list — map onto existing keys, don't invent duplicates), `glyph` (letters/kana). Holds spaced-repetition state. Unique per profile on `(kind, key)`; keys are normalized (NFC, lowercase, trimmed). Optional `details` (study material, see below). `sourceItemId`: created as a member's copy of a shared unit's item; its content follows the source until the member edits it. |
 | `evidence` | Append-only log: item × outcome (`correct`, `incorrect`, `lookup`, `exposure`) × `source` (lesson type). **Every lesson type reports through `recordEvidence` in `convex/items.ts`.** |
 | `users` | Convex Auth's table plus `approvedAt`. Sign-up only puts a user on the **wishlist**; until an admin approves them (`convex/wishlist.ts`, "Wishlist" in the admin nav) they only see a waiting page. Admins always have access. New sign-ups email the owner (`convex/notifications.ts`, scheduled from `newUser` in `convex/lib/accounts.ts`). Sign-in: password or Google. `convex/lib/accounts.ts` replaces Convex Auth's `createOrUpdateUser` (so `afterUserCreatedOrUpdated` is **not** called; put new-user side effects in `newUser`). A Google sign-in with a Google-verified email joins the one existing user with that email; if that user's email was never verified (every password account), its password login and sessions are deleted. A password sign-up for a taken email is refused. Emails are stored and compared lowercase (`normalizeEmail`), including the password login key (older accounts were migrated in November 2026). Tests: `convex/accounts.test.ts`. |
 | `roles` | Admin role per user. Granted only from the CLI to an existing account: `npx convex run admin:grant '{"email":"…"}'` (`admin:revoke` to undo). |
 | `recordings` | Learner audio in file storage, owned by a user; upload via `convex/recordings.ts`, actions check ownership with `recordings.getOwned`. |
-| `exercises` | Translation challenge queue: one generated sentence (`prompt` in base language, accepted `answers`, `itemIds`, pre-rendered TTS of the model answer). Status `generating → ready → answered` (or `skipped`/`failed`). One pending exercise per profile and scope (`lessonId` / `unitId`, neither = Everything). |
+| `exercises` | Translation challenge queue: one generated sentence (`prompt` in base language, accepted `answers`, `itemIds`, pre-rendered TTS of the model answer, from the shared `ttsCache`). Status `generating → ready → answered` (or `skipped`/`failed`). One pending exercise per profile and scope (`lessonId` / `unitId`, neither = Everything). |
 | `attempts` | An answer to an exercise (`speech` transcript or `text`), with verdict, minimal correction, feedback, per-item outcome (`correct`/`incorrect`/`inaudible`), mistakes, `contested`. |
 | `mistakes` | Recurring error patterns (`pattern` tag like `aux:avoir-for-etre`), counted, optionally linked to an item. Write via `recordMistake`. |
 
@@ -277,6 +277,14 @@ placed, `noProfile` or `choosing`.
   Share button. Leaving or being removed deletes the member's lesson links;
   their items and progress stay.
 - Tests: `convex/sharing.test.ts`.
+
+### Voice (`convex/ai/voice.ts`, `convex/tts.ts`, `src/voice/`)
+
+Lesson STT/TTS goes through the AI Gateway (`convex/ai/voice.ts`); all lesson
+TTS is cached in `ttsCache` via `cachedSpeech`. The admin Voice lab can also
+call ElevenLabs directly (`convex/ai/elevenlabs.ts`, own key in
+`ELEVENLABS_API_KEY`) for TTS with a language code and Scribe with per-word
+confidence. Details and model findings: `docs/voice.md`.
 
 ### Ordering (`convex/lib/order.ts`)
 

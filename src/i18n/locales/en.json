@@ -89,7 +89,8 @@
     "languageHint": "Tell the models the language ({{lang}})",
     "compare": "Transcribe with selected models",
     "transcribing": "Transcribing…",
-    "diffLegend": "Highlighted words differ from the sentence above (case and punctuation ignored, accents count)."
+    "diffLegend": "Highlighted words differ from the sentence above (case and punctuation ignored, accents count).",
+    "confidence": "Confidence (red = unsure, hover for %):"
   },
   "lesson": {
     "preparing": "Preparing your sentence…",

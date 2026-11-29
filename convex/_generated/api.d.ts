@@ -9,6 +9,7 @@
  */
 
 import type * as admin from "../admin.js";
+import type * as ai_elevenlabs from "../ai/elevenlabs.js";
 import type * as ai_lessonContent from "../ai/lessonContent.js";
 import type * as ai_models from "../ai/models.js";
 import type * as ai_readingAi from "../ai/readingAi.js";
@@ -23,6 +24,7 @@ import type * as http from "../http.js";
 import type * as items from "../items.js";
 import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_elevenlabs from "../lib/elevenlabs.js";
 import type * as lib_languages from "../lib/languages.js";
 import type * as lib_mcpProtocol from "../lib/mcpProtocol.js";
 import type * as lib_order from "../lib/order.js";
@@ -45,6 +47,7 @@ import type * as settings from "../settings.js";
 import type * as sharing from "../sharing.js";
 import type * as study from "../study.js";
 import type * as translation from "../translation.js";
+import type * as tts from "../tts.js";
 import type * as units from "../units.js";
 import type * as voiceLab from "../voiceLab.js";
 import type * as wishlist from "../wishlist.js";
@@ -57,6 +60,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
+  "ai/elevenlabs": typeof ai_elevenlabs;
   "ai/lessonContent": typeof ai_lessonContent;
   "ai/models": typeof ai_models;
   "ai/readingAi": typeof ai_readingAi;
@@ -71,6 +75,7 @@ declare const fullApi: ApiFromModules<{
   items: typeof items;
   "lib/accounts": typeof lib_accounts;
   "lib/auth": typeof lib_auth;
+  "lib/elevenlabs": typeof lib_elevenlabs;
   "lib/languages": typeof lib_languages;
   "lib/mcpProtocol": typeof lib_mcpProtocol;
   "lib/order": typeof lib_order;
@@ -93,6 +98,7 @@ declare const fullApi: ApiFromModules<{
   sharing: typeof sharing;
   study: typeof study;
   translation: typeof translation;
+  tts: typeof tts;
   units: typeof units;
   voiceLab: typeof voiceLab;
   wishlist: typeof wishlist;
