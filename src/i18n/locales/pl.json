@@ -22,6 +22,7 @@
     "label": "Język interfejsu"
   },
   "nav": {
+    "browse": "Jednostki i lekcje",
     "everything": "Wszystko",
     "coach": "Coach · nowe lekcje",
     "due_one": "{{count}} do powtórki",

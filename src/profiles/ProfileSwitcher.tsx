@@ -17,7 +17,7 @@ export function ProfileSwitcher({ profiles, active }: { profiles: Doc<"profiles"
       onChange={(event) => {
         navigate(event.target.value === NEW_PROFILE ? "/profiles/new" : profilePath(event.target.value));
       }}
-      className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 outline-none focus:border-gray-900"
+      className="min-w-0 max-w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 outline-none focus:border-gray-900"
     >
       {profiles.map((profile) => (
         <option key={profile._id} value={profile._id}>

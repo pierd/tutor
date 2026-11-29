@@ -22,6 +22,7 @@
     "label": "Idioma de la interfaz"
   },
   "nav": {
+    "browse": "Unidades y lecciones",
     "everything": "Todo",
     "coach": "Coach · nuevas lecciones",
     "due_one": "{{count}} pendiente",

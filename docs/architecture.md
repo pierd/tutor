@@ -341,6 +341,13 @@ new tab.
   remembered per profile in `localStorage` (`tutor.collapsedUnits.<profileId>`);
   without a choice, closed units start collapsed. A collapsed unit still shows
   the lesson that's open and its due count.
+- On phones (below `md`) the left panel sits above the page, so it is folded
+  into one button showing where the learner is (unit · lesson); tapping
+  opens the list, and following a link in it folds it again. Pending share
+  invitations stay visible outside the fold. The app shell clips horizontal
+  overflow (`overflow-x-clip`) as a backstop; wide content (tables, inputs,
+  long words) should still shrink or scroll inside its own box (`min-w-0`,
+  `overflow-x-auto`, `break-words`).
 - Units and lessons are reordered by drag and drop in the left panel
   (`src/lessons/Sortable.tsx`, @dnd-kit): a grip handle appears on hover
   (always on touch screens) so the row itself still navigates; keyboard works

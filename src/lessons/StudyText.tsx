@@ -44,7 +44,7 @@ const components: Components = {
 
 export function StudyText({ text, className = "" }: { text: string; className?: string }) {
   return (
-    <div className={`space-y-2 ${className}`}>
+    <div className={`space-y-2 break-words ${className}`}>
       <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components}>
         {text}
       </Markdown>

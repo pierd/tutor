@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { arrayMove } from "@dnd-kit/sortable";
 import { useQuery, useStableQuery } from "../lib/useQuery";
 import { useTranslation } from "react-i18next";
-import { Bot, ChevronDown, ChevronRight, FlaskConical, Layers, Loader2, Users } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, FlaskConical, Layers, Loader2, Menu, Users } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import { AskCoachButton } from "../coach/AskCoach";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
@@ -257,6 +257,25 @@ function SortableLessonRow({ lesson, active, to }: LessonRowProps) {
   );
 }
 
+// What the folded phone list shows: where the learner is now.
+function currentTitle(tree: Tree, selection: Selection, t: (key: string) => string) {
+  switch (selection.kind) {
+    case "lesson": {
+      for (const unit of tree.units) {
+        const lesson = unit.lessons.find((l) => l._id === selection.lessonId);
+        if (lesson) return `${unit.title} · ${lesson.title}`;
+      }
+      return t("nav.everything");
+    }
+    case "unit":
+      return tree.units.find((u) => u._id === selection.unitId)?.title ?? t("nav.everything");
+    case "everything":
+      return t("nav.everything");
+    default:
+      return t(`nav.${selection.kind}`);
+  }
+}
+
 export function LessonNav({
   profile,
   selection,
@@ -273,6 +292,9 @@ export function LessonNav({
   const addStarter = useMutation(api.units.addStarterUnit);
   const { isCollapsed, toggle } = useCollapsedUnits(profile._id);
   const [sharingUnit, setSharingUnit] = useState<{ _id: Id<"units">; title: string } | null>(null);
+  // On phones the list sits above the page, so it stays folded into one
+  // button until tapped, and folds again once a link in it is followed.
+  const [open, setOpen] = useState(false);
   const moveUnit = useMutation(api.units.moveUnit).withOptimisticUpdate((store, { profileId, unitId, index }) =>
     updateTree(store, profileId, (units) => {
       const from = units.findIndex((unit) => unit._id === unitId);
@@ -282,9 +304,31 @@ export function LessonNav({
 
   if (tree === undefined) return null;
 
+  const current = currentTitle(tree, selection, t);
+
   return (
     <nav className="space-y-4">
       <PendingShares profile={profile} />
+      <button
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-controls="lesson-nav-list"
+        className="flex w-full items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-sm md:hidden"
+      >
+        <Menu size={16} className="shrink-0 text-gray-500" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs text-gray-500">{t("nav.browse")}</span>
+          <span className="block truncate font-medium text-gray-900">{current}</span>
+        </span>
+        {open ? <ChevronDown size={16} className="shrink-0 text-gray-500" /> : <ChevronRight size={16} className="shrink-0 text-gray-500" />}
+      </button>
+      <div
+        id="lesson-nav-list"
+        className={`space-y-4 md:block ${open ? "" : "hidden"}`}
+        onClick={(event) => {
+          if ((event.target as Element).closest("a")) setOpen(false);
+        }}
+      >
       <Row
         title={t("nav.everything")}
         progress={tree.everything}
@@ -359,6 +403,7 @@ export function LessonNav({
           <Users size={14} /> {t("nav.wishlist")}
         </Link>
       )}
+      </div>
     </nav>
   );
 }

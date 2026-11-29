@@ -73,7 +73,7 @@ export function LessonView({
         )}
         {unitId && <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t("nav.wholeUnit")}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
+          <h1 className="min-w-0 text-2xl font-bold break-words text-gray-900">{title}</h1>
           {unit && (
             <button
               onClick={() => setSharingOpen(true)}

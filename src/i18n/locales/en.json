@@ -22,6 +22,7 @@
     "label": "Interface language"
   },
   "nav": {
+    "browse": "Units and lessons",
     "everything": "Everything",
     "coach": "Coach · new lessons",
     "due_one": "{{count}} due",

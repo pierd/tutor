@@ -18,7 +18,7 @@ function Tables({ tables }: { tables: Table[] }) {
   return (
     <div className="flex flex-wrap gap-3">
       {tables.map((table, i) => (
-        <div key={i} className="overflow-x-auto rounded-lg border border-gray-200">
+        <div key={i} className="min-w-0 max-w-full overflow-x-auto rounded-lg border border-gray-200">
           {table.title && <p className="bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-700">{table.title}</p>}
           <table className="text-sm">
             {table.header && (

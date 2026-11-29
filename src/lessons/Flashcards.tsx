@@ -116,7 +116,7 @@ function FlashcardItem({
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
-            className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-lg outline-none focus:border-gray-900"
+            className="min-w-0 flex-1 rounded-lg border border-gray-300 px-4 py-2 text-lg outline-none focus:border-gray-900"
           />
           {!result && (
             <button type="submit" className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white">

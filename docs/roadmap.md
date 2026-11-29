@@ -53,6 +53,8 @@ Product vision (from the owner's notes): two pillars —
 - Collapsible units in the left panel; a unit page practises everything in
   the unit (all modes, readings and sentences kept per unit). See
   architecture.md.
+- Mobile layout: the units and lessons list folds into one button on phones,
+  and the page no longer scrolls sideways. See architecture.md.
 - Sharing units: the owner shares a unit by email as viewer or editor; each
   member keeps their own progress (synced copies of the unit's items and
   cards), and readings/sentences generated in the unit are visible to all,

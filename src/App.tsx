@@ -178,15 +178,15 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
 
   return (
     <AskCoachContext value={{ ask, openedBy }}>
-      <div className="flex min-h-screen flex-col md:h-screen">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-6 py-4">
-          <div className="flex items-center gap-4">
+      <div className="flex min-h-screen flex-col overflow-x-clip md:h-screen">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3 md:px-6 md:py-4">
+          <div className="flex min-w-0 items-center gap-4">
             <Link to={profilePath(profile._id)} className="text-xl font-bold text-gray-900">
               {t("app.title")}
             </Link>
             <ProfileSwitcher profiles={profiles} active={profile} />
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 md:gap-3">
             <CoachButton
               active={coachState?.open}
               className="py-2"
@@ -206,7 +206,7 @@ function Content({ setUiLocale }: { setUiLocale: ReturnType<typeof useSyncedLoca
           <aside className="border-b border-gray-200 p-4 md:w-72 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0">
             <LessonNav key={profile._id} profile={profile} selection={selection} isAdmin={isAdmin} />
           </aside>
-          <main ref={mainRef} className="min-w-0 flex-1 p-6 md:overflow-y-auto">
+          <main ref={mainRef} className="min-w-0 flex-1 p-4 md:overflow-y-auto md:p-6">
             {route.kind === "newProfile" ? (
               <ProfileSetup
                 onCreated={(profileId) => navigate(profilePath(profileId))}
