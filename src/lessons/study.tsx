@@ -6,27 +6,13 @@ import { BookText, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { track } from "../lib/posthog";
+import { StudyText } from "./StudyText";
 import { AskCoachButton, CoachButton } from "../coach/AskCoach";
 
 // Study material written by the coach: item details and lesson notes.
 
 type Table = { title?: string; header?: string[]; rows: string[][] };
 type Example = { text: string; translation: string };
-
-function Paragraphs({ text, className = "" }: { text: string; className?: string }) {
-  return (
-    <div className={`space-y-2 ${className}`}>
-      {text
-        .split(/\n\s*\n/)
-        .filter((p) => p.trim())
-        .map((p, i) => (
-          <p key={i} className="whitespace-pre-line">
-            {p}
-          </p>
-        ))}
-    </div>
-  );
-}
 
 function Tables({ tables }: { tables: Table[] }) {
   return (
@@ -90,7 +76,7 @@ export function DetailsView({ details }: { details: NonNullable<Doc<"items">["de
           ))}
         </dl>
       )}
-      {details.explanation && <Paragraphs text={details.explanation} />}
+      {details.explanation && <StudyText text={details.explanation} />}
       {details.tables && details.tables.length > 0 && <Tables tables={details.tables} />}
       {details.examples && details.examples.length > 0 && <Examples examples={details.examples} />}
     </>
@@ -103,7 +89,7 @@ export function GuideSections({ guide }: { guide: NonNullable<Doc<"lessons">["gu
       {guide.sections.map((section, i) => (
         <div key={i} className="space-y-3">
           <h3 className="font-semibold text-gray-900">{section.heading}</h3>
-          <Paragraphs text={section.body} className="text-sm text-gray-700" />
+          <StudyText text={section.body} className="text-sm text-gray-700" />
           {section.tables && section.tables.length > 0 && <Tables tables={section.tables} />}
           {section.examples && section.examples.length > 0 && <Examples examples={section.examples} />}
         </div>

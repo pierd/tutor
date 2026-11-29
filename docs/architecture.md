@@ -103,6 +103,13 @@ the base language:
   optional tables and examples. Shown as "Study notes" above the practice
   modes.
 
+Study text (section bodies, item explanations) is Markdown, rendered by
+`StudyText` (`src/lessons/StudyText.tsx`, react-markdown + remark-gfm +
+remark-breaks). Single newlines are line breaks (lyrics, line-by-line
+translations), so older plain-text notes render as before. Raw HTML and images
+are not rendered; links open in a new tab. Section headings, tables and
+examples stay structured fields of the guide, not Markdown.
+
 Lessons created by the coach (`coach.accept`, `coach.finishBuild`) get both
 automatically (`startLessonStudy`). Older lessons and the starter unit show an
 "Ask the coach to fill in" button (`study.fillLesson`). Each item has its own

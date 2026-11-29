@@ -21,7 +21,7 @@ const exampleSchema = z.object({
 
 export const itemDetailsSchema = z.object({
   key: z.string().describe("The item's key, exactly as given."),
-  explanation: z.string().optional().describe("1–3 sentences in the base language: meaning, usage, pitfalls."),
+  explanation: z.string().optional().describe("1–3 sentences in the base language: meaning, usage, pitfalls. Markdown allowed (**bold**, *italic*, links)."),
   facts: z
     .array(z.object({ label: z.string(), value: z.string() }))
     .optional()
@@ -35,7 +35,7 @@ export const guideSchema = z.object({
     .array(
       z.object({
         heading: z.string(),
-        body: z.string().describe("Explanation in the base language; paragraphs separated by blank lines."),
+        body: z.string().describe("Explanation in the base language, in Markdown: **bold** for target-language words and key terms, lists, [links](https://…). Paragraphs separated by blank lines; a single newline is a line break. No headings (the section heading is separate) and no tables (use `tables`)."),
         tables: z.array(tableSchema).optional(),
         examples: z.array(exampleSchema).max(4).optional(),
       }),
